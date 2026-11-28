@@ -1,6 +1,6 @@
 import { Rng } from '../core/rng';
 import { clamp } from '../core/math';
-import { ARENAS, TRAINER_FIRST_NAMES } from '../data/arenas';
+import { ARENAS, FEMALE_NAMES, MALE_NAMES } from '../data/arenas';
 import { getBiome, ROUTE_BIOMES } from '../data/biomes';
 import { getMove, learnableMoves, type MoveDef } from '../data/moves';
 import { MODIFIERS, getMod, modsByCategory, type ModifierDef } from '../data/modifiers';
@@ -21,7 +21,7 @@ export function rngOf<T>(run: RunState, fn: (r: Rng) => T): T {
 
 export const TRAINER_TRAITS = modsByCategory('trainer').map((m) => m.id);
 
-export function newRun(seed: number, starterId: string, trainer: { name: string; look: number; traits: string[] }): RunState {
+export function newRun(seed: number, starterId: string, trainer: { name: string; look: number; traits: string[]; fem?: boolean }): RunState {
   const r = new Rng(seed);
   const sp = getSpecies(starterId);
   const arenaOrder = r.sample(ARENAS, ARENA_COUNT).map((a) => a.id);
@@ -33,7 +33,7 @@ export function newRun(seed: number, starterId: string, trainer: { name: string;
       speciesId: sp.id, nickname: sp.name, level: 5, xp: 0, moves: [sp.basic, sp.startMoves[0] ?? null, null, null],
       items: [], traits: [], training: {}, hpFrac: 1,
     },
-    trainer: { name: trainer.name, look: trainer.look, traits: trainer.traits, bond: 30, money: 60, potions: 2, superPotions: 0, tonics: 0 },
+    trainer: { name: trainer.name, fem: !!trainer.fem, look: trainer.look, traits: trainer.traits, bond: 30, money: 60, potions: 2, superPotions: 0, tonics: 0 },
     effects: [], allies: [],
     leg: { index: 0, biome: 'meadow', nodes: [], currentId: null },
     log: [], stats: { fights: 0, wins: 0, kills: 0, damage: 0, events: 0, evolutions: 0, moneyEarned: 0 },
@@ -45,11 +45,18 @@ export function newRun(seed: number, starterId: string, trainer: { name: string;
 }
 
 export function randomTrainerProfile(r: Rng) {
+  const fem = r.chance(0.5);
   return {
-    name: r.pick(TRAINER_FIRST_NAMES),
+    name: r.pick(fem ? FEMALE_NAMES : MALE_NAMES),
+    fem,
     look: r.int(1, 99999),
     traits: r.sample(TRAINER_TRAITS, 2),
   };
+}
+
+/** Pick the masculine or feminine form for the run's trainer. */
+export function gt(run: RunState, male: string, female: string): string {
+  return run.trainer.fem ? female : male;
 }
 
 export function addLog(run: RunState, icon: string, text: string) {
@@ -194,6 +201,8 @@ export function availableNodes(run: RunState): MapNode[] {
   const leg = run.leg;
   if (!leg.currentId) return leg.nodes.filter((n) => n.layer === 0);
   const cur = leg.nodes.find((n) => n.id === leg.currentId)!;
+  // An unfinished arena (save reloaded mid-tournament) can be entered again.
+  if (cur.type === 'arena' && !cur.done) return [cur];
   return leg.nodes.filter((n) => cur.next.includes(n.id));
 }
 

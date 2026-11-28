@@ -33,6 +33,7 @@ export function makeApi(run: RunState): { api: EventApi; out: EventOutcome } {
     run, r,
     T: run.trainer.name,
     C: run.creature.nickname,
+    g: (m, f) => (run.trainer.fem ? f : m),
     money(n) {
       const got = addMoney(run, n);
       out.changes.push(`${got >= 0 ? '+' : '−'}${Math.abs(got)} 🪙`);

@@ -177,7 +177,9 @@ h3 { margin: 0 0 8px; font-family: 'Rubik', sans-serif; font-weight: 700; }
 @keyframes evoB { 0%,45% { opacity: 0; filter: brightness(8); transform: scale(.6); } 70% { opacity: 1; filter: brightness(4); transform: scale(1.1); } 100% { opacity: 1; filter: none; transform: scale(1); } }
 
 /* bracket */
-.bracket { display: grid; grid-template-columns: 1fr 60px 1fr; align-items: center; gap: 6px; width: min(640px, 100%); }
+.bracket { display: grid; grid-template-columns: 1fr 50px 1fr; align-items: center; gap: 8px; width: min(640px, 100%); }
+.match { display: flex; flex-direction: column; gap: 4px; background: rgba(0,0,0,.18); border-radius: 14px; padding: 8px; }
+.match + .match { margin-top: 8px; }
 .bslot { background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-weight: 800; display: flex; justify-content: space-between; gap: 8px; }
 .bslot.me { border-color: var(--accent2); }
 .bslot.win { background: rgba(107,227,164,.15); }

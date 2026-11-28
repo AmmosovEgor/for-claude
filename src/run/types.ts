@@ -36,6 +36,8 @@ export interface CreatureProgress {
 
 export interface TrainerProgress {
   name: string;
+  /** Grammatical gender for Russian text agreement. */
+  fem?: boolean;
   look: number;
   traits: string[];
   bond: number;

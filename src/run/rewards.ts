@@ -1,7 +1,7 @@
 import { clamp } from '../core/math';
 import type { WorldState } from '../sim/types';
 import { PLAYER_SLOT, type EncounterInfo } from './encounters';
-import { addItem, addLog, addMoney, addXp, changeBond, rngOf, rollItem, runStat, tickEffects, type LevelResult } from './run';
+import { addItem, addLog, addMoney, addXp, changeBond, gt, rngOf, rollItem, runStat, tickEffects, type LevelResult } from './run';
 import type { RunState } from './types';
 
 export interface BattleSummary {
@@ -29,7 +29,7 @@ export function applyBattleResult(run: RunState, info: EncounterInfo, s: WorldSt
     run.trainer.tonics = mySlot.trainer.tonics;
     if (mySlot.trainer.lastStandUsed) {
       changeBond(run, -15);
-      addLog(run, '💞', `${run.trainer.name} спас ${run.creature.nickname} в последний момент. Это отняло много сил.`);
+      addLog(run, '💞', `${run.trainer.name} ${gt(run, 'спас', 'спасла')} ${run.creature.nickname} в последний момент. Это отняло много сил.`);
     }
   }
   tickEffects(run);

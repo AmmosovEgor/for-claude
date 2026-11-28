@@ -199,7 +199,7 @@ export class App {
       </div>`).join('');
     this.render(`
       <h2 class="title">Выбери себя</h2>
-      <p class="sub">Тебя приютил юный тренер. Судьба предлагает три существа: ты будешь одним из них.</p>
+      <p class="sub">Тебя ${trainer.fem ? 'приютила юная' : 'приютил юный'} тренер. Судьба предлагает три существа: ты будешь одним из них.</p>
       <div class="panel row" style="max-width:760px;width:100%">
         <div class="grow col" style="gap:4px">
           <b style="font-size:18px">🧢 Тренер: ${esc(trainer.name)}</b>
@@ -233,7 +233,7 @@ export class App {
       <div data-portrait="${run.creature.speciesId}" data-size="180"></div>
       <h2 class="title">${esc(run.trainer.name)} и ${esc(run.creature.nickname)}</h2>
       <div class="panel event"><p class="sub" style="text-align:left">
-        ${esc(run.trainer.name)} мечтает стать Чемпионом. Впереди шесть арен, каждая — со своим Мастером, стихией и странными правилами.
+        ${esc(run.trainer.name)} мечтает стать ${run.trainer.fem ? 'Чемпионкой' : 'Чемпионом'}. Впереди шесть арен, каждая — со своим Мастером, стихией и странными правилами.
         Дорога займёт недели: будут ливни и снегопады, ночёвки у костра, деньги на исходе и встречи с соперником Рэном.<br><br>
         Ты — ${esc(run.creature.nickname)}. Тренер будет рядом, но драться придётся тебе. Первая арена: <b>${esc(firstArena.name)}</b>.
       </p></div>
@@ -304,10 +304,13 @@ export class App {
 
   private enterNode(node: MapNode) {
     const run = this.run!;
-    const prev = run.leg.nodes.find((n) => n.id === run.leg.currentId);
-    if (prev) prev.done = true;
-    const { seasonChanged } = travelTo(run, node);
-    if (seasonChanged) toast(`${getMod(`season_${seasonChanged}`).icon} Наступила ${SEASON_LABEL[seasonChanged].toLowerCase()}!`);
+    // Re-entering the current node (e.g. an arena after reloading a save) does not cost travel time.
+    if (node.id !== run.leg.currentId) {
+      const prev = run.leg.nodes.find((n) => n.id === run.leg.currentId);
+      if (prev) prev.done = true;
+      const { seasonChanged } = travelTo(run, node);
+      if (seasonChanged) toast(`${getMod(`season_${seasonChanged}`).icon} Наступила ${SEASON_LABEL[seasonChanged].toLowerCase()}!`);
+    }
     this.save();
     const finish = () => {
       node.done = true;
@@ -697,12 +700,12 @@ export class App {
         <span data-tip="${esc(modTip(rule))}" class="chip" style="font-size:15px">${rule.icon} Правило арены: <b>${esc(rule.name)}</b> — ${esc(rule.desc)}</span>
         <h3>Турнирная сетка</h3>
         <div class="bracket">
-          <div class="col"><div class="bslot me">🧢 ${esc(run.trainer.name)} <span>${esc(run.creature.nickname)}</span></div><div class="bslot">🧢 ${esc(semi.opponentName)}</div></div>
-          <div class="vs">→</div>
-          <div class="bslot">🏆 Финал</div>
-          <div class="col"><div class="bslot">👑 ${esc(arena.master.name)}</div><div class="bslot lose">🧢 Случайный участник</div></div>
-          <div class="vs">→</div>
-          <div class="bslot">${esc(arena.master.name)}</div>
+          <div class="col">
+            <div class="match"><div class="bslot me">🧢 ${esc(run.trainer.name)} <span>${esc(run.creature.nickname)}</span></div><div class="vs small">против</div><div class="bslot">🧢 ${esc(semi.opponentName)}</div></div>
+            <div class="match"><div class="bslot win">👑 ${esc(arena.master.name)}</div><div class="vs small">против</div><div class="bslot lose">🧢 Участник из другой сетки</div></div>
+          </div>
+          <div class="vs" style="font-size:28px">→</div>
+          <div class="match"><div class="bslot">🏆 Финал</div><div class="bslot">❔ Победитель полуфинала</div><div class="vs small">против</div><div class="bslot">👑 ${esc(arena.master.name)}</div></div>
         </div>
       </div>
       <button class="btn" data-act="go">⚔️ К полуфиналу</button>`,
@@ -761,7 +764,7 @@ export class App {
       <div class="icon" style="font-size:64px">🗓️</div>
       <h2 class="title">Прошло ${days} дней</h2>
       ${seasonLine}
-      <p class="sub">${esc(run.trainer.name)} отпраздновал победу, выспался, постирал вещи и наконец ответил на письма.
+      <p class="sub">${esc(run.trainer.name)} ${run.trainer.fem ? 'отпраздновала победу, выспалась, постирала вещи и наконец ответила' : 'отпраздновал победу, выспался, постирал вещи и наконец ответил'} на письма.
       Впереди новые земли: <b>${esc(getBiome(run.leg.biome).name)}</b>, а за ними — ${next ? `<b>${esc(next.name)}</b>` : '<b>Зал Чемпионов</b>'}.</p>
       <p class="sub">Тем временем в жизни тренера случилось кое-что…</p>
       <button class="btn" data-act="go">Что же?</button>`,

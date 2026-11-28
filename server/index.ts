@@ -60,12 +60,22 @@ wss.on('connection', (ws) => {
   room.join(wrap(ws));
 });
 
+// Fixed-timestep loop: setInterval jitters, so catch up on elapsed real time.
+const STEP_MS = 1000 / TICK_RATE;
+let last = performance.now();
+let acc = 0;
 setInterval(() => {
-  for (const [id, r] of rooms) {
-    r.tick();
-    if ((r.ended || (r.world && r.clients.length === 0)) && r.clients.every((c) => !c.transport.open)) rooms.delete(id);
-    else if (r.ended && r.world && r.world.state.phaseTime > 10) rooms.delete(id);
+  const now = performance.now();
+  acc = Math.min(acc + (now - last), STEP_MS * 10);
+  last = now;
+  while (acc >= STEP_MS) {
+    acc -= STEP_MS;
+    for (const r of rooms.values()) r.tick();
   }
-}, 1000 / TICK_RATE);
+  for (const [id, r] of rooms) {
+    const nobody = r.clients.every((c) => !c.transport.open);
+    if ((r.ended || r.world) && nobody) rooms.delete(id);
+  }
+}, 4);
 
 log(`Wildbond server listening on ws://localhost:${port}`);
