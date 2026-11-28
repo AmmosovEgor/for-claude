@@ -7,5 +7,5 @@
 import { PeerServer } from 'peer';
 
 const port = Number(process.env.PORT ?? 9000);
-PeerServer({ port, path: '/', host: '127.0.0.1' });
+PeerServer({ port, path: '/', host: process.env.HOST ?? '0.0.0.0' });
 console.log(`PeerJS broker on http://localhost:${port}/`);

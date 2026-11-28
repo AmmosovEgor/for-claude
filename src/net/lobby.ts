@@ -13,6 +13,7 @@ export class NetLobby {
   private transport: Transport<ServerMsg, ClientMsg> | null = null;
   private host: P2PHost | null = null;
   private leave: (() => void) | null = null;
+  private route: (() => Promise<string>) | null = null;
   private mode: Mode = 'idle';
   private slotId = '';
   private players: LobbyPlayer[] = [];
@@ -52,9 +53,9 @@ export class NetLobby {
           <input class="text" id="net-code" placeholder="Код комнаты" maxlength="8" value="${esc(this.code)}" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;min-width:0" ${busy ? 'disabled' : ''}/>
           <button class="btn green" data-act="join" ${busy ? 'disabled' : ''}>Войти</button>
         </div>
-        <details class="small muted"><summary>Свой сервер (для разработчиков)</summary>
+        <details class="small muted" ${this.mode === 'idle' && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname) ? 'open' : ''}><summary>По локальной сети (свой сервер)</summary>
           <div class="col" style="margin-top:8px">
-            <span>Запустите <span class="kbd">npm run server</span> и подключитесь к нему.</span>
+            <span>На одном компьютере запустите <span class="kbd">npm run lan</span>, оба откройте адрес, который он покажет, и подключитесь сюда. Интернет не нужен.</span>
             <div class="row" style="flex-wrap:nowrap"><input class="text" id="net-url" value="${esc(this.serverUrl)}" style="min-width:0" ${busy ? 'disabled' : ''}/><button class="btn secondary small" data-act="server" ${busy ? 'disabled' : ''}>Подключиться</button></div>
           </div>
         </details>`;
@@ -134,7 +135,9 @@ export class NetLobby {
     this.host.onGuestsChanged = () => { if (!this.battle) this.show(); };
     this.mode = 'host';
     this.status = '';
-    this.attach(this.host.local, () => this.host?.close());
+    const host = this.host;
+    this.route = () => host.route();
+    this.attach(host.local, () => host.close());
   }
 
   private async startJoin() {
@@ -150,6 +153,7 @@ export class NetLobby {
       const { transport, close } = await joinP2P(this.code);
       this.mode = 'guest';
       this.status = '';
+      this.route = () => transport.route();
       this.attach(transport, close);
     } catch (e) {
       this.mode = 'idle';
@@ -200,6 +204,7 @@ export class NetLobby {
   private reset() {
     this.transport = null;
     this.leave = null;
+    this.route = null;
     this.host = null;
     this.mode = 'idle';
     this.players = [];
@@ -236,6 +241,12 @@ export class NetLobby {
         break;
       case 'start': {
         this.app.ui.innerHTML = '';
+        const host = this.host;
+        const opts = {
+          // The room owner draws the authoritative world directly: no network delay at all.
+          direct: host ? () => host.room.world?.state ?? null : undefined,
+          route: this.route ?? undefined,
+        };
         this.battle = new NetBattle(this.app.canvas, this.app.hudEl, this.transport!, m.slotId, (winner, team) => {
           this.battle = null;
           const won = winner === team;
@@ -247,7 +258,7 @@ export class NetLobby {
               again: () => this.hello(),
               out: () => this.disconnect(''),
             });
-        });
+        }, opts);
         this.battle.start();
         break;
       }

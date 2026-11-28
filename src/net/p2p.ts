@@ -62,6 +62,31 @@ export class PeerTransport<In extends AnyMsg, Out extends AnyMsg> implements Tra
     });
   }
 
+  /** Whether WebRTC found a direct path or fell back to a TURN relay (slower). */
+  async route(): Promise<string> {
+    const pc = this.conn.peerConnection;
+    if (!pc) return '';
+    try {
+      const stats = await pc.getStats();
+      let pairId = '';
+      stats.forEach((r) => {
+        if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId;
+      });
+      let pair: { localCandidateId?: string; remoteCandidateId?: string } | null = null;
+      stats.forEach((r) => {
+        if (r.type === 'candidate-pair' && (r.id === pairId || (!pairId && r.nominated && r.state === 'succeeded'))) pair = r;
+      });
+      if (!pair) return '';
+      const p = pair as { localCandidateId?: string; remoteCandidateId?: string };
+      const local = p.localCandidateId ? stats.get(p.localCandidateId) : null;
+      const remote = p.remoteCandidateId ? stats.get(p.remoteCandidateId) : null;
+      const relay = local?.candidateType === 'relay' || remote?.candidateType === 'relay';
+      return relay ? '⚠️ через ретранслятор' : 'напрямую';
+    } catch {
+      return '';
+    }
+  }
+
   send(m: Out) {
     if (!this.open) return;
     try {
@@ -152,9 +177,14 @@ export class P2PHost {
     return this.guests.length;
   }
 
+  /** Network path to the (first) friend, for the HUD. */
+  route(): Promise<string> {
+    return this.guests[0]?.route() ?? Promise.resolve('');
+  }
+
   /** Fresh room for the next match; everyone connected is carried over. */
   private newRoom() {
-    this.room = new Room(this.code, { capacity: 2, level: this.level, snapshotEvery: 3 });
+    this.room = new Room(this.code, { capacity: 2, level: this.level, snapshotEvery: 2 });
     this.room.join(this.localServerEnd);
     for (const g of this.guests) if (g.open) this.room.join(g);
   }
@@ -184,7 +214,7 @@ export class P2PHost {
 }
 
 /** The friend's side: connect to a room by code. */
-export function joinP2P(code: string): Promise<{ transport: Transport<ServerMsg, ClientMsg>; close: () => void }> {
+export function joinP2P(code: string): Promise<{ transport: PeerTransport<ServerMsg, ClientMsg>; close: () => void }> {
   return new Promise((resolve, reject) => {
     const peer = new Peer(peerOptions());
     let settled = false;

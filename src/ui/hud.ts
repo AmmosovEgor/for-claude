@@ -41,7 +41,7 @@ export class Hud {
         .join('')}</div></div>
       <div class="tc"><div class="hudbox enemybar"><div class="hudname"><b data-k="ename"></b><span data-k="etitle" class="muted small"></span></div>
         <div class="bar"><i data-k="ehp"></i></div><div class="pips" data-k="pips" style="margin-top:6px"></div></div></div>
-      <div class="tr"><span class="chip" data-k="timer">0:00</span><button class="iconbtn" data-k="mute" title="Звук">🔊</button><button class="iconbtn" data-k="pause" title="Пауза (Esc)">⏸</button></div>
+      <div class="tr"><span class="chip" data-k="net" style="display:none"></span><span class="chip" data-k="timer">0:00</span><button class="iconbtn" data-k="mute" title="Звук">🔊</button><button class="iconbtn" data-k="pause" title="Пауза (Esc)">⏸</button></div>
       <div class="bl hudbox">
         <div class="hudname"><b data-k="pname"></b><span data-k="plvl" class="muted"></span></div>
         <div class="bar hpbig"><i data-k="php"></i><span class="sh" data-k="psh"></span><span class="hptext" data-k="phpt"></span></div>
@@ -66,6 +66,17 @@ export class Hud {
   invalidate() {
     this.built = false;
     this.lastKey = {};
+  }
+
+  /** Network quality chip (online duels only); null hides it. */
+  setNet(text: string | null) {
+    const el = this.els.net;
+    if (!el) return;
+    const v = text ?? '';
+    if (this.lastKey.net === v) return;
+    this.lastKey.net = v;
+    el.textContent = v;
+    el.style.display = v ? '' : 'none';
   }
 
   setMuted(m: boolean) {
