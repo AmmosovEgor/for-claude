@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "server": "tsx server/index.ts",
+    "lan": "tsx scripts/lan.ts",
     "sim:headless": "tsx scripts/headless-match.ts",
     "sim:run": "tsx scripts/headless-run.ts"
   },
