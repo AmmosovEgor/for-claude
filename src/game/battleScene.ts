@@ -143,6 +143,7 @@ export class BattleScene {
   stop() {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
+    this.renderer.dispose();
     this.input.detach();
     if (!this.attract) this.hud.destroy();
   }

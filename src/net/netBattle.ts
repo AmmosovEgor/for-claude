@@ -111,6 +111,7 @@ export class NetBattle {
   stop() {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
+    this.renderer.dispose();
     this.input.detach();
     this.hud.destroy();
   }

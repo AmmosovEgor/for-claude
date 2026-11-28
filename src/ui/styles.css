@@ -24,6 +24,26 @@ button { font-family: inherit; }
 #app { position: fixed; inset: 0; }
 #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 #ui { position: absolute; inset: 0; overflow-y: auto; z-index: 5; }
+
+/* Soft weather light over the battle canvas: painted once, moved by the compositor. */
+.wfx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.wfx > i { position: absolute; inset: 0; display: block; }
+.wfx > .fog { inset: 0 auto 0 -40%; width: 150%; will-change: transform;
+  background:
+    radial-gradient(14% 30% at 8% 30%, rgba(230,232,240,.30), transparent 70%),
+    radial-gradient(17% 34% at 27% 75%, rgba(230,232,240,.26), transparent 70%),
+    radial-gradient(13% 28% at 46% 22%, rgba(230,232,240,.28), transparent 70%),
+    radial-gradient(18% 36% at 66% 62%, rgba(230,232,240,.26), transparent 70%),
+    radial-gradient(14% 30% at 86% 28%, rgba(230,232,240,.24), transparent 70%),
+    linear-gradient(rgba(220,225,235,.14), rgba(220,225,235,.14));
+  animation: fogdrift 70s linear infinite alternate; }
+@keyframes fogdrift { from { transform: translateX(0); } to { transform: translateX(20%); } }
+.wfx > .aurora { bottom: 45%; will-change: transform; transform-origin: top;
+  background: linear-gradient(180deg, rgba(120,255,180,.16), rgba(180,120,255,.10) 55%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+  animation: aurora 9s ease-in-out infinite alternate; }
+@keyframes aurora { from { transform: scaleY(.8) skewX(-6deg); } to { transform: scaleY(1.1) skewX(6deg); } }
+@media (prefers-reduced-motion: reduce) { .wfx > i { animation: none !important; } }
 #ui:empty { pointer-events: none; }
 .hidden { display: none !important; }
 

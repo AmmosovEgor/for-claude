@@ -27,12 +27,15 @@ export class Renderer {
   private ground: HTMLCanvasElement | null = null;
   private groundFor = '';
   private dark: HTMLCanvasElement = document.createElement('canvas');
+  /** CSS overlay for soft weather light (composited by the browser, not redrawn per frame). */
+  private overlay: HTMLDivElement;
+  private overlayKey = '';
+  private glowSprites = new Map<string, HTMLCanvasElement>();
   private shake = 0;
   private flash = 0;
   private flashColor = '#fff';
   private t = 0;
   private weatherParts: { x: number; y: number; s: number; v: number }[] = [];
-  private fogBlobs: { x: number; y: number; r: number; v: number }[] = [];
   private cw = 0;
   private ch = 0;
   private dpr = 1;
@@ -40,19 +43,26 @@ export class Renderer {
 
   constructor(public canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
+    this.overlay = document.createElement('div');
+    this.overlay.className = 'wfx';
+    canvas.insertAdjacentElement('afterend', this.overlay);
     for (let i = 0; i < 160; i++) this.weatherParts.push({ x: Math.random(), y: Math.random(), s: Math.random(), v: 0.6 + Math.random() * 0.6 });
-    for (let i = 0; i < 9; i++) this.fogBlobs.push({ x: Math.random(), y: Math.random(), r: 0.2 + Math.random() * 0.25, v: 0.01 + Math.random() * 0.02 });
   }
 
   resize() {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(1.5, window.devicePixelRatio || 1);
     const r = this.canvas.getBoundingClientRect();
     this.cw = Math.max(1, r.width);
     this.ch = Math.max(1, r.height);
     this.canvas.width = Math.round(this.cw * this.dpr);
     this.canvas.height = Math.round(this.ch * this.dpr);
-    this.dark.width = Math.round(this.cw / 2);
-    this.dark.height = Math.round(this.ch / 2);
+    this.dark.width = Math.max(1, Math.round(this.cw / 4));
+    this.dark.height = Math.max(1, Math.round(this.ch / 4));
+  }
+
+  /** Remove DOM the renderer owns (the weather overlay). */
+  dispose() {
+    this.overlay.remove();
   }
 
   screenToWorld(sx: number, sy: number) {
@@ -77,47 +87,47 @@ export class Renderer {
       switch (e.t) {
         case 'damage': {
           if (e.dot) {
-            if (Math.random() < 0.25) P.text(e.x, e.y, String(Math.round(e.amount)), '#ffb0a0');
+            if (Math.random() < 0.12) P.text(e.x, e.y, String(Math.round(e.amount)), '#ffb0a0');
             break;
           }
           const col = e.crit ? '#ffe14d' : e.eff > 1.1 ? '#ff7a5c' : e.eff < 0.9 ? '#b8b8c8' : '#ffffff';
           P.text(e.x, e.y - 6, `${Math.round(e.amount)}${e.crit ? '!' : ''}`, col, e.crit || e.eff > 1.1);
           if (e.eff > 1.1 && Math.random() < 0.5) P.text(e.x, e.y - 28, 'Сверхэффективно!', '#ffcf6b');
-          P.burst(e.x, e.y + 10, e.element, e.crit ? 10 : 5, 140, 4);
+          P.burst(e.x, e.y + 10, e.element, e.crit ? 5 : 2, 140, 4);
           if (isLocal(e.target)) this.shake = Math.max(this.shake, Math.min(14, 3 + e.amount * 0.15));
           break;
         }
         case 'heal':
           P.text(e.x, e.y - 30, `+${Math.round(e.amount)}`, '#7dff8a');
-          for (let i = 0; i < 6; i++) P.add({ x: e.x + (Math.random() - 0.5) * 30, y: e.y, vy: -60 - Math.random() * 40, life: 0.8, size: 4, color: '#9dff9d', kind: 'glow' });
+          for (let i = 0; i < 3; i++) P.add({ x: e.x + (Math.random() - 0.5) * 30, y: e.y, vy: -60 - Math.random() * 40, life: 0.7, size: 4, color: '#9dff9d', kind: 'glow' });
           break;
         case 'faint':
-          P.burst(e.x, e.y, 'neutral', 24, 220, 5);
+          P.burst(e.x, e.y, 'neutral', 12, 220, 5);
           P.add({ x: e.x, y: e.y, life: 0.6, size: 60, color: '#ffffff', kind: 'ring' });
           this.shake = Math.max(this.shake, 8);
           break;
         case 'spawn':
           P.add({ x: e.x, y: e.y, life: 0.5, size: 50, color: '#ffffff', kind: 'ring' });
-          P.burst(e.x, e.y, 'neutral', 12, 160, 4);
+          P.burst(e.x, e.y, 'neutral', 6, 160, 4);
           break;
         case 'melee':
           P.add({ x: e.x, y: e.y, life: 0.18, size: e.reach * 0.85, color: ELEMENTS[e.element].glow, kind: 'slash', a: e.angle, a2: e.arc });
           break;
         case 'nova':
           P.add({ x: e.x, y: e.y, life: 0.45, size: e.r, color: ELEMENTS[e.element].color, kind: 'ring' });
-          P.burst(e.x, e.y, e.element, 18, e.r * 2, 5);
+          P.burst(e.x, e.y, e.element, 8, e.r * 2, 5);
           break;
         case 'beam':
           P.add({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, life: 0.25, size: e.w * 1.3, color: ELEMENTS[e.element].color, kind: 'beam' });
           break;
         case 'explode':
           P.add({ x: e.x, y: e.y, life: 0.4, size: e.r, color: ELEMENTS[e.element].glow, kind: 'ring' });
-          P.burst(e.x, e.y, e.element, 22, e.r * 2.2, 6);
-          for (let i = 0; i < 6; i++) P.add({ x: e.x + (Math.random() - 0.5) * e.r, y: e.y + (Math.random() - 0.5) * e.r, vy: -30, life: 1, size: 14, color: '#555', kind: 'smoke' });
+          P.burst(e.x, e.y, e.element, 10, e.r * 2.2, 6);
+          for (let i = 0; i < 2; i++) P.add({ x: e.x + (Math.random() - 0.5) * e.r, y: e.y + (Math.random() - 0.5) * e.r, vy: -30, life: 0.9, size: 14, color: '#555', kind: 'smoke' });
           this.shake = Math.max(this.shake, Math.min(10, e.r / 12));
           break;
         case 'projHit':
-          P.burst(e.x, e.y, e.element, 4, 90, 3);
+          P.burst(e.x, e.y, e.element, 2, 90, 3);
           break;
         case 'reaction':
           P.text(e.x, e.y - 50, e.text, '#9ff3ff', true);
@@ -137,7 +147,7 @@ export class Renderer {
           break;
         case 'dash': {
           const c = s.creatures.find((x) => x.id === e.source);
-          if (c) for (let i = 0; i < 6; i++) P.add({ x: c.x, y: c.y + c.radius * 0.6, vx: (Math.random() - 0.5) * 80, vy: (Math.random() - 0.5) * 40, life: 0.4, size: 8, color: '#ddd', kind: 'smoke' });
+          if (c) for (let i = 0; i < 3; i++) P.add({ x: c.x, y: c.y + c.radius * 0.6, vx: (Math.random() - 0.5) * 80, vy: (Math.random() - 0.5) * 40, life: 0.4, size: 8, color: '#ddd', kind: 'smoke' });
           break;
         }
         case 'gust':
@@ -309,7 +319,7 @@ export class Renderer {
         ctx.arc(t.x, t.y, r * 0.9, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalCompositeOperation = 'source-over';
-        if (Math.random() < 0.05) this.particles.add({ x: t.x + (Math.random() - 0.5) * r, y: t.y + (Math.random() - 0.5) * r, vy: -50, life: 0.8, size: 4, color: '#ffb347', kind: 'glow' });
+        if (Math.random() < 0.02) this.particles.add({ x: t.x + (Math.random() - 0.5) * r, y: t.y + (Math.random() - 0.5) * r, vy: -50, life: 0.8, size: 4, color: '#ffb347', kind: 'glow' });
       }
     }
   }
@@ -406,7 +416,7 @@ export class Renderer {
           ctx.stroke();
         }
       }
-      if (Math.random() < 0.3) {
+      if (Math.random() < 0.07) {
         const a = Math.random() * Math.PI * 2;
         const rr = Math.random() * z.r;
         this.particles.add({ x: z.x + Math.cos(a) * rr, y: z.y + Math.sin(a) * rr, vy: -40, life: 0.6, size: 4, color: ELEMENTS[z.element].glow, kind: z.element === 'flora' ? 'leaf' : 'glow', a: a });
@@ -614,10 +624,10 @@ export class Renderer {
     if (!c.alive) return;
     // Status effects visuals
     const hasMod = (id: string) => c.mods.some((m) => m.id === id);
-    if (hasMod('burn') && Math.random() < 0.4) this.particles.add({ x: c.x + (Math.random() - 0.5) * c.radius * 1.4, y: c.y, vy: -70, life: 0.5, size: 5, color: '#ff8a3d', kind: 'glow' });
-    if (hasMod('wet') && Math.random() < 0.15) this.particles.add({ x: c.x + (Math.random() - 0.5) * c.radius * 1.4, y: c.y - c.radius, vy: 60, life: 0.5, size: 3, color: '#6fc8ff', kind: 'dot' });
-    if (hasMod('curse') && Math.random() < 0.2) this.particles.add({ x: c.x + (Math.random() - 0.5) * c.radius * 1.4, y: c.y, vy: -40, life: 0.8, size: 6, color: '#7b4dd6', kind: 'smoke' });
-    if (hasMod('buff_cheer') && Math.random() < 0.12) this.particles.add({ x: c.x + (Math.random() - 0.5) * c.radius * 2, y: c.y, vy: -60, life: 0.6, size: 4, color: '#ffe14d', kind: 'glow' });
+    if (hasMod('burn') && Math.random() < 0.12) this.particles.add({ x: c.x + (Math.random() - 0.5) * c.radius * 1.4, y: c.y, vy: -70, life: 0.5, size: 5, color: '#ff8a3d', kind: 'glow' });
+    if (hasMod('wet') && Math.random() < 0.05) this.particles.add({ x: c.x + (Math.random() - 0.5) * c.radius * 1.4, y: c.y - c.radius, vy: 60, life: 0.5, size: 3, color: '#6fc8ff', kind: 'dot' });
+    if (hasMod('curse') && Math.random() < 0.06) this.particles.add({ x: c.x + (Math.random() - 0.5) * c.radius * 1.4, y: c.y, vy: -40, life: 0.8, size: 6, color: '#7b4dd6', kind: 'smoke' });
+    if (hasMod('buff_cheer') && Math.random() < 0.04) this.particles.add({ x: c.x + (Math.random() - 0.5) * c.radius * 2, y: c.y, vy: -60, life: 0.6, size: 4, color: '#ffe14d', kind: 'glow' });
     if (c.root > 0) {
       ctx.strokeStyle = '#3f9a3a';
       ctx.lineWidth = 4;
@@ -766,8 +776,26 @@ export class Renderer {
     }
   }
 
+  /** Pre-rendered soft glow per element (gradients are too costly to rebuild per projectile per frame). */
+  private glowSprite(element: string): HTMLCanvasElement {
+    let c = this.glowSprites.get(element);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const el = ELEMENTS[element as keyof typeof ELEMENTS];
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, hexA(el.glow, 0.9));
+    gr.addColorStop(1, hexA(el.color, 0));
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    this.glowSprites.set(element, c);
+    return c;
+  }
+
   private drawProjectiles(s: WorldState) {
     const ctx = this.ctx;
+    const trails = s.projectiles.length < 16;
     for (const p of s.projectiles) {
       const col = ELEMENTS[p.element].color;
       const glow = ELEMENTS[p.element].glow;
@@ -795,19 +823,14 @@ export class Renderer {
         continue;
       }
       const a = Math.atan2(p.vy, p.vx);
-      if (Math.random() < 0.6) this.particles.add({ x: p.x, y: p.y, vx: -p.vx * 0.05, vy: -p.vy * 0.05, life: 0.25, size: p.r * 0.7, color: glow, kind: p.element === 'flora' ? 'leaf' : 'glow', a });
+      if (trails && Math.random() < 0.18) this.particles.add({ x: p.x, y: p.y, vx: -p.vx * 0.05, vy: -p.vy * 0.05, life: 0.22, size: p.r * 0.6, color: glow, kind: 'glow' });
+      const gr = p.r * 2.2;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(this.glowSprite(p.element), p.x - gr, p.y - gr, gr * 2, gr * 2);
+      ctx.globalCompositeOperation = 'source-over';
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(a);
-      ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, p.r * 2.2);
-      g.addColorStop(0, hexA(glow, 0.9));
-      g.addColorStop(1, hexA(col, 0));
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(0, 0, p.r * 2.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
       switch (p.element) {
         case 'water':
           ctx.fillStyle = 'rgba(120,200,255,0.75)';
@@ -890,28 +913,38 @@ export class Renderer {
   // ------------------------------------------------------------------
   // Weather & light (screen space)
   // ------------------------------------------------------------------
+  /**
+   * Weather is split in two layers:
+   *  - soft, low-frequency light (fog, sun glow, aurora, tints) lives in a CSS
+   *    overlay (see weatherLayers) that the browser composites on the GPU, so it
+   *    costs nothing per frame; fog drift is a CSS transform animation;
+   *  - sharp detail (rain, snow, sand, wind lines) is batched into one canvas path.
+   * Full-screen canvas gradients every frame were what made fog unplayable.
+   */
   private drawWeather(s: WorldState, dt: number) {
     const ctx = this.ctx;
     const W = this.cw;
     const H = this.ch;
     const weather = s.env.weather;
-    const tod = s.env.timeOfDay;
-    if (tod === 'dawn') {
-      ctx.fillStyle = 'rgba(255,150,120,0.1)';
-      ctx.fillRect(0, 0, W, H);
-    } else if (tod === 'dusk') {
-      ctx.fillStyle = 'rgba(255,110,60,0.12)';
-      ctx.fillRect(0, 0, W, H);
+    const dark = darknessLevel(s);
+    const key = `${weather}|${s.env.timeOfDay}|${dark}`;
+    if (key !== this.overlayKey) {
+      this.overlayKey = key;
+      // Light dimming needs no light holes: a flat CSS tint is enough.
+      const tint = dark >= 0.04 && dark < DARK_LIGHTS ? `<i style="background:rgba(8,6,22,${dark.toFixed(2)})"></i>` : '';
+      this.overlay.innerHTML = tint + weatherLayers(weather, s.env.timeOfDay);
     }
+
+    // ---- sharp layer (batched) ----
+    const parts = this.weatherParts;
     switch (weather) {
       case 'w_rain':
       case 'w_storm': {
-        ctx.fillStyle = weather === 'w_storm' ? 'rgba(30,30,60,0.22)' : 'rgba(40,60,100,0.12)';
-        ctx.fillRect(0, 0, W, H);
         ctx.strokeStyle = 'rgba(180,210,255,0.45)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        for (const p of this.weatherParts) {
+        for (let i = 0; i < 90; i++) {
+          const p = parts[i];
           p.y += dt * 1.6 * p.v;
           p.x += dt * 0.25 * p.v;
           if (p.y > 1) { p.y -= 1; p.x = Math.random(); }
@@ -926,52 +959,27 @@ export class Renderer {
       }
       case 'w_snow':
       case 'w_aurora': {
-        if (weather === 'w_aurora') {
-          for (let i = 0; i < 3; i++) {
-            const g = ctx.createLinearGradient(0, 0, 0, H * 0.5);
-            g.addColorStop(0, i % 2 ? 'rgba(120,255,180,0.14)' : 'rgba(180,120,255,0.14)');
-            g.addColorStop(1, 'rgba(0,0,0,0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            for (let x = 0; x <= W; x += 40) ctx.lineTo(x, H * (0.18 + 0.08 * Math.sin(x * 0.01 + this.t * (0.5 + i * 0.3) + i)));
-            ctx.lineTo(W, 0);
-            ctx.fill();
-          }
-        }
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        for (const p of this.weatherParts) {
+        ctx.beginPath();
+        for (let i = 0; i < 90; i++) {
+          const p = parts[i];
           p.y += dt * 0.12 * p.v;
           p.x += Math.sin(this.t + p.s * 10) * dt * 0.03;
           if (p.y > 1) { p.y -= 1; p.x = Math.random(); }
           if (p.x > 1) p.x -= 1;
           if (p.x < 0) p.x += 1;
-          ctx.beginPath();
-          ctx.arc(p.x * W, p.y * H, 1.5 + p.s * 2.5, 0, Math.PI * 2);
-          ctx.fill();
+          const r = 1.5 + p.s * 2.5;
+          ctx.rect(p.x * W - r / 2, p.y * H - r / 2, r, r);
         }
-        break;
-      }
-      case 'w_fog': {
-        ctx.fillStyle = 'rgba(220,225,235,0.14)';
-        ctx.fillRect(0, 0, W, H);
-        for (const b of this.fogBlobs) {
-          b.x += b.v * dt;
-          if (b.x > 1.3) b.x = -0.3;
-          const g = ctx.createRadialGradient(b.x * W, b.y * H, 0, b.x * W, b.y * H, b.r * W);
-          g.addColorStop(0, 'rgba(230,232,240,0.28)');
-          g.addColorStop(1, 'rgba(230,232,240,0)');
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, W, H);
-        }
+        ctx.fill();
         break;
       }
       case 'w_sandstorm': {
-        ctx.fillStyle = 'rgba(210,160,80,0.2)';
-        ctx.fillRect(0, 0, W, H);
         ctx.strokeStyle = 'rgba(240,200,130,0.5)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        for (const p of this.weatherParts) {
+        for (let i = 0; i < 70; i++) {
+          const p = parts[i];
           p.x += dt * 0.8 * p.v;
           if (p.x > 1) { p.x -= 1; p.y = Math.random(); }
           ctx.moveTo(p.x * W, p.y * H);
@@ -985,24 +993,14 @@ export class Renderer {
         ctx.strokeStyle = 'rgba(255,255,255,0.35)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        for (let i = 0; i < 50; i++) {
-          const p = this.weatherParts[i];
-          p.x += Math.cos(a) * dt * 0.5 * p.v;
-          p.y += Math.sin(a) * dt * 0.5 * p.v;
-          p.x = (p.x + 1) % 1;
-          p.y = (p.y + 1) % 1;
+        for (let i = 0; i < 40; i++) {
+          const p = parts[i];
+          p.x = (p.x + Math.cos(a) * dt * 0.5 * p.v + 1) % 1;
+          p.y = (p.y + Math.sin(a) * dt * 0.5 * p.v + 1) % 1;
           ctx.moveTo(p.x * W, p.y * H);
           ctx.lineTo(p.x * W + Math.cos(a) * 40, p.y * H + Math.sin(a) * 40);
         }
         ctx.stroke();
-        break;
-      }
-      case 'w_sun': {
-        const g = ctx.createRadialGradient(W * 0.85, -H * 0.1, 0, W * 0.85, -H * 0.1, H * 1.2);
-        g.addColorStop(0, 'rgba(255,230,150,0.25)');
-        g.addColorStop(1, 'rgba(255,230,150,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, W, H);
         break;
       }
     }
@@ -1010,8 +1008,8 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(255,255,255,0.5)';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      for (let i = 0; i < 40; i++) {
-        const p = this.weatherParts[i + 60];
+      for (let i = 0; i < 30; i++) {
+        const p = parts[i + 100];
         p.x = (p.x + (s.vars.gustX ?? 0) * dt * 1.2 + 1) % 1;
         p.y = (p.y + (s.vars.gustY ?? 0) * dt * 1.2 + 1) % 1;
         ctx.moveTo(p.x * W, p.y * H);
@@ -1021,40 +1019,69 @@ export class Renderer {
     }
   }
 
+  /** Real darkness with light around creatures; only for night and very dark places. */
   private drawDarkness(s: WorldState) {
-    const b = getBiome(s.arena.biome);
-    let level = b.dark + (s.env.timeOfDay === 'night' ? 0.42 : 0) + (s.env.weather === 'w_storm' ? 0.08 : 0);
-    level = Math.min(0.78, level);
-    if (level < 0.04) return;
+    const level = darknessLevel(s);
+    if (level < DARK_LIGHTS) return;
     const d = this.dark;
     const g = d.getContext('2d')!;
-    const k = 0.5;
+    const k = d.width / Math.max(1, this.cw);
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, d.width, d.height);
     g.fillStyle = `rgba(8,6,22,${level})`;
     g.fillRect(0, 0, d.width, d.height);
     g.globalCompositeOperation = 'destination-out';
+    let budget = 24;
     const light = (x: number, y: number, r: number, strength = 1) => {
+      if (budget-- <= 0) return;
       const p = this.worldToScreen(x, y);
       const rr = r * this.cam.scale * k;
-      const gr = g.createRadialGradient(p.x * k, p.y * k, 0, p.x * k, p.y * k, rr);
+      const px = p.x * k;
+      const py = p.y * k;
+      if (px + rr < 0 || py + rr < 0 || px - rr > d.width || py - rr > d.height) return;
+      const gr = g.createRadialGradient(px, py, 0, px, py, rr);
       gr.addColorStop(0, `rgba(0,0,0,${strength})`);
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr;
-      g.beginPath();
-      g.arc(p.x * k, p.y * k, rr, 0, Math.PI * 2);
-      g.fill();
+      g.fillRect(px - rr, py - rr, rr * 2, rr * 2);
     };
     for (const c of s.creatures) {
       if (!isActive(c)) continue;
       light(c.x, c.y, c.slotId === this.localSlot ? 300 : 120, c.slotId === this.localSlot ? 1 : 0.8);
     }
-    for (const p of s.projectiles) light(p.x, p.y, 70, 0.9);
+    for (const sl of s.slots) if (sl.trainer) light(sl.trainer.x, sl.trainer.y, 90, 0.6);
     for (const t of s.arena.terrain) if (t.kind === 'lava') light(t.x, t.y, t.r * 1.6, 0.7);
     for (const z of s.zones) light(z.x, z.y, z.r * 1.2, 0.6);
-    for (const sl of s.slots) if (sl.trainer) light(sl.trainer.x, sl.trainer.y, 90, 0.6);
+    for (const p of s.projectiles) light(p.x, p.y, 70, 0.9);
     this.ctx.drawImage(d, 0, 0, this.cw, this.ch);
   }
+}
+
+/** Below this level darkness is a flat CSS tint; above it creatures carry their own light. */
+const DARK_LIGHTS = 0.25;
+
+function darknessLevel(s: WorldState): number {
+  const b = getBiome(s.arena.biome);
+  const level = b.dark + (s.env.timeOfDay === 'night' ? 0.42 : 0) + (s.env.weather === 'w_storm' ? 0.08 : 0);
+  return Math.round(Math.min(0.78, level) * 100) / 100;
+}
+
+/** Static CSS layers for soft light. Animated only via transforms (GPU-composited). */
+function weatherLayers(weather: string, tod: string): string {
+  const l: string[] = [];
+  if (tod === 'dawn') l.push('<i style="background:rgba(255,150,120,.1)"></i>');
+  else if (tod === 'dusk') l.push('<i style="background:rgba(255,110,60,.12)"></i>');
+  switch (weather) {
+    case 'w_rain': l.push('<i style="background:rgba(40,60,100,.12)"></i>'); break;
+    case 'w_storm': l.push('<i style="background:rgba(30,30,60,.22)"></i>'); break;
+    case 'w_sandstorm': l.push('<i style="background:rgba(210,160,80,.2)"></i>'); break;
+    case 'w_sun': l.push('<i style="background:radial-gradient(120% 120% at 85% -10%, rgba(255,230,150,.25), rgba(255,230,150,0) 70%)"></i>'); break;
+    case 'w_fog':
+      l.push(`<i class="fog"${tod === 'night' ? ' style="opacity:.45"' : ''}></i>`);
+      break;
+    case 'w_aurora': l.push('<i class="aurora"></i>'); break;
+  }
+  return l.join('');
 }
 
 function hexA(hex: string, a: number): string {

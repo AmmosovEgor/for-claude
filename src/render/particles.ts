@@ -22,8 +22,11 @@ export interface Particle {
 export class Particles {
   list: Particle[] = [];
 
+  /** Hard cap: beyond it new particles are simply dropped (cheap and invisible in a busy fight). */
+  static readonly MAX = 260;
+
   add(p: Partial<Particle> & { x: number; y: number }) {
-    if (this.list.length > 900) this.list.shift();
+    if (this.list.length >= Particles.MAX && p.kind !== 'text') return;
     this.list.push({ vx: 0, vy: 0, life: 0.5, max: p.life ?? 0.5, size: 4, color: '#fff', kind: 'dot', ...p } as Particle);
   }
 
@@ -64,19 +67,22 @@ export class Particles {
   }
 
   draw(ctx: CanvasRenderingContext2D) {
+    // Additive glows in one pass: switching composite modes per particle is expensive.
+    ctx.globalCompositeOperation = 'lighter';
     for (const p of this.list) {
+      if (p.kind !== 'glow') continue;
+      const k = p.life / p.max;
+      ctx.globalAlpha = Math.min(1, k * 1.6);
+      ctx.fillStyle = p.color;
+      const r = p.size * (0.5 + k * 0.5);
+      ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    for (const p of this.list) {
+      if (p.kind === 'glow') continue;
       const k = p.life / p.max;
       ctx.globalAlpha = Math.min(1, k * 1.6);
       switch (p.kind) {
-        case 'glow': {
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * (0.5 + k * 0.5), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalCompositeOperation = 'source-over';
-          break;
-        }
         case 'dot':
           ctx.fillStyle = p.color;
           ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
@@ -89,22 +95,20 @@ export class Particles {
           ctx.fill();
           break;
         case 'leaf':
-        case 'shard':
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.a ?? 0);
+        case 'shard': {
+          // Rotated diamond without save/restore.
+          const c = Math.cos(p.a ?? 0) * p.size;
+          const sn = Math.sin(p.a ?? 0) * p.size;
+          const w = p.kind === 'leaf' ? 0.45 : 0.5;
           ctx.fillStyle = p.color;
           ctx.beginPath();
-          if (p.kind === 'leaf') ctx.ellipse(0, 0, p.size, p.size * 0.45, 0, 0, Math.PI * 2);
-          else {
-            ctx.moveTo(-p.size, 0);
-            ctx.lineTo(0, -p.size * 0.5);
-            ctx.lineTo(p.size, 0);
-            ctx.lineTo(0, p.size * 0.5);
-          }
+          ctx.moveTo(p.x - c, p.y - sn);
+          ctx.lineTo(p.x - sn * w, p.y + c * w);
+          ctx.lineTo(p.x + c, p.y + sn);
+          ctx.lineTo(p.x + sn * w, p.y - c * w);
           ctx.fill();
-          ctx.restore();
           break;
+        }
         case 'ring':
           ctx.strokeStyle = p.color;
           ctx.lineWidth = 3 + 5 * k;

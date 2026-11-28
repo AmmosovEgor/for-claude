@@ -643,13 +643,16 @@ function drawFace(ctx: Ctx, art: CreatureArt, h: { x: number; y: number; r: numb
       continue;
     }
     if (kind === 'glow') {
+      // Soft halo drawn as a translucent ellipse (shadowBlur is very slow on canvas).
       ctx.save();
-      ctx.shadowColor = art.c3;
-      ctx.shadowBlur = u * 0.6;
+      ctx.globalAlpha *= 0.35;
+      ellipse(ctx, ex, eyeY, er * 1.7, er * 1.35 * blink, i === 0 ? 0.25 : -0.25);
+      ctx.fillStyle = art.c3;
+      ctx.fill();
+      ctx.restore();
       ellipse(ctx, ex, eyeY, er * 1.05, er * 0.75 * blink, i === 0 ? 0.25 : -0.25);
       ctx.fillStyle = '#fffbe0';
       ctx.fill();
-      ctx.restore();
       ellipse(ctx, ex + er * 0.2, eyeY, er * 0.35, er * 0.45 * blink);
       ctx.fillStyle = art.c3;
       ctx.fill();
