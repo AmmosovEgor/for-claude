@@ -1,0 +1,26 @@
+{
+  "name": "wildbond-league",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Wildbond: League of Elements — 2D real-time roguelike about elemental creatures and a bot trainer",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "server": "tsx server/index.ts",
+    "sim:headless": "tsx scripts/headless-match.ts",
+    "sim:run": "tsx scripts/headless-run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.12",
+    "tsx": "^4.19.2",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.4",
+    "ws": "^8.18.0"
+  }
+}
