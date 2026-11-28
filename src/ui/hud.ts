@@ -132,7 +132,8 @@ export class Hud {
     }
 
     // Enemy panel
-    const enemySlots = s.slots.filter((x) => x.team !== 0);
+    const myTeam = slot?.team ?? 0;
+    const enemySlots = s.slots.filter((x) => x.team !== myTeam);
     const trainerSlot = enemySlots.find((x) => x.trainer);
     if (trainerSlot) {
       const tr = trainerSlot.trainer!;
@@ -149,7 +150,7 @@ export class Hud {
       const alive = enemySlots.filter((x) => !x.defeated).length;
       this.set('ename', 'Дикие существа');
       this.set('etitle', `осталось: ${alive}`);
-      const living = s.creatures.filter((c) => c.team !== 0 && isActive(c));
+      const living = s.creatures.filter((c) => c.team !== myTeam && isActive(c));
       const frac = living.length ? living.reduce((a, c) => a + c.hp / c.maxHp, 0) / living.length : 0;
       this.style('ehp', 'width', `${frac * 100}%`);
       this.set('pips', enemySlots.map((x) => `<span class="pip ${x.defeated ? 'out' : ''}"></span>`).join(''));
@@ -162,7 +163,7 @@ export class Hud {
     } else if (s.phase === 'fight' && s.time < 0.8) {
       this.set('banner', `<div class="banner">В бой!</div>`);
     } else if (s.phase === 'over') {
-      const won = s.winnerTeam === 0;
+      const won = s.winnerTeam === myTeam;
       this.set('banner', `<div class="banner" style="color:${won ? '#9dffb8' : '#ff8f9a'}">${won ? 'ПОБЕДА!' : 'ПОРАЖЕНИЕ'}</div>`);
     } else this.set('banner', '');
   }

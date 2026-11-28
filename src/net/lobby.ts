@@ -2,115 +2,251 @@ import { STARTERS, getSpecies } from '../data/species';
 import type { App } from '../game/app';
 import { esc, toast } from '../ui/dom';
 import { NetBattle } from './netBattle';
+import { joinP2P, normalizeCode, P2PHost } from './p2p';
 import { DEFAULT_PORT, PROTOCOL_VERSION, type ClientMsg, type LobbyPlayer, type ServerMsg } from './protocol';
 import { WebSocketTransport, type Transport } from './transport';
 
-/** Experimental online duel lobby (connects to `npm run server`). */
+type Mode = 'idle' | 'connecting' | 'host' | 'guest' | 'server';
+
+/** "Play with a friend": create a room (you host it in your tab) or join by code. */
 export class NetLobby {
   private transport: Transport<ServerMsg, ClientMsg> | null = null;
+  private host: P2PHost | null = null;
+  private leave: (() => void) | null = null;
+  private mode: Mode = 'idle';
   private slotId = '';
   private players: LobbyPlayer[] = [];
-  private status = 'Не подключено';
+  private status = '';
   private species = STARTERS[0].id;
   private name = 'Игрок';
-  private url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname || 'localhost'}:${DEFAULT_PORT}`;
+  private code = '';
+  private ready = false;
+  private serverUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname || 'localhost'}:${DEFAULT_PORT}`;
   private battle: NetBattle | null = null;
 
-  constructor(private app: App) {}
+  constructor(private app: App, inviteCode = '') {
+    this.code = normalizeCode(inviteCode);
+  }
+
+  private inviteLink(): string | null {
+    if (!/^https?:$/.test(location.protocol) || !this.host) return null;
+    return `${location.origin}${location.pathname}#join-${this.host.code}`;
+  }
 
   show() {
-    const connected = !!this.transport?.open;
-    const starters = STARTERS.map((s) => `<button class="btn ${s.id === this.species ? '' : 'secondary'} small" data-act="sp" data-id="${s.id}">${esc(s.name)}</button>`).join('');
-    const players = this.players.map((p) => `<div class="bslot ${p.slotId === this.slotId ? 'me' : ''}"><span>${esc(p.name)} · ${esc(getSpecies(p.speciesId).name)}</span><span>${p.ready ? '✅' : '⏳'}</span></div>`).join('');
-    this.app.renderScreen(`
-      <h2 class="title">🌐 Сетевая дуэль</h2>
-      <p class="sub">Экспериментальный режим: авторитарный сервер гоняет ту же симуляцию, что и одиночная игра, пустые места занимают боты.
-      Запусти сервер командой <span class="kbd">npm run server</span>.</p>
-      <div class="panel col" style="width:min(560px,100%)">
-        <label class="small muted">Адрес сервера</label>
-        <input class="text" id="net-url" value="${esc(this.url)}" ${connected ? 'disabled' : ''}/>
-        <label class="small muted">Имя</label>
-        <input class="text" id="net-name" value="${esc(this.name)}" maxlength="20" ${connected ? 'disabled' : ''}/>
-        <label class="small muted">Существо (уровень 20)</label>
-        <div class="row" style="gap:6px">${starters}</div>
-        <div class="small">Статус: <b>${esc(this.status)}</b></div>
+    // Debug hook, like window.app.
+    (window as unknown as { lobby?: NetLobby }).lobby = this;
+    if (this.battle) return;
+    const busy = this.mode !== 'idle';
+    const starters = STARTERS.map((s) => `<button class="btn ${s.id === this.species ? '' : 'secondary'} small" data-act="sp" data-id="${s.id}" ${busy ? 'disabled' : ''}>${esc(s.name)}</button>`).join('');
+    const players = this.players.map((p) => `<div class="bslot ${p.slotId === this.slotId ? 'me' : ''}"><span>${esc(p.name)} · ${esc(getSpecies(p.speciesId).name)}</span><span>${p.ready ? '✅ готов' : '⏳'}</span></div>`).join('');
+    const link = this.inviteLink();
+    let body = '';
+    if (this.mode === 'idle' || this.mode === 'connecting') {
+      body = `
+        <div class="row">
+          <button class="btn" data-act="host" ${busy ? 'disabled' : ''}>Создать комнату</button>
+        </div>
+        <div class="small muted">или войти по коду друга:</div>
+        <div class="row" style="flex-wrap:nowrap">
+          <input class="text" id="net-code" placeholder="Код комнаты" maxlength="8" value="${esc(this.code)}" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;min-width:0" ${busy ? 'disabled' : ''}/>
+          <button class="btn green" data-act="join" ${busy ? 'disabled' : ''}>Войти</button>
+        </div>
+        <details class="small muted"><summary>Свой сервер (для разработчиков)</summary>
+          <div class="col" style="margin-top:8px">
+            <span>Запустите <span class="kbd">npm run server</span> и подключитесь к нему.</span>
+            <div class="row" style="flex-wrap:nowrap"><input class="text" id="net-url" value="${esc(this.serverUrl)}" style="min-width:0" ${busy ? 'disabled' : ''}/><button class="btn secondary small" data-act="server" ${busy ? 'disabled' : ''}>Подключиться</button></div>
+          </div>
+        </details>`;
+    } else {
+      const alone = this.players.length < 2;
+      body = `
+        ${this.host ? `
+          <div class="roomcode"><span class="small muted">Код комнаты</span><b>${esc(this.host.code)}</b></div>
+          ${link ? `<div class="row" style="flex-wrap:nowrap"><input class="text" id="net-link" readonly value="${esc(link)}" style="min-width:0"/><button class="btn secondary small" data-act="copy">Скопировать</button></div>` : ''}
+          <div class="small muted">Отправьте ${link ? 'ссылку или код' : 'код'} другу. Бой считается в этой вкладке, не сворачивайте её во время игры.</div>` : ''}
         ${players ? `<div class="col">${players}</div>` : ''}
         <div class="row">
-          ${connected ? `<button class="btn green" data-act="ready">Готов (ждать игрока)</button><button class="btn secondary" data-act="bot">Против бота</button><button class="btn red small" data-act="disc">Отключиться</button>`
-            : '<button class="btn" data-act="conn">Подключиться</button>'}
-        </div>
+          ${this.ready
+            ? `<span class="chip">Ждём ${alone ? 'второго игрока' : 'готовности соперника'}…</span>`
+            : `<button class="btn green" data-act="ready" ${alone && this.mode !== 'server' ? 'disabled' : ''}>⚔️ Готов к бою</button>${alone ? '<button class="btn secondary" data-act="bot">Сыграть с ботом</button>' : ''}`}
+          <button class="btn red small" data-act="disc">${this.host ? 'Закрыть комнату' : 'Выйти'}</button>
+        </div>`;
+    }
+    this.app.renderScreen(`
+      <h2 class="title">🌐 Игра с другом</h2>
+      <p class="sub">Дуэль один на один по сети, напрямую между браузерами. Без регистрации: один создаёт комнату, второй входит по коду.</p>
+      <div class="panel col" style="width:min(580px,100%)">
+        <label class="small muted" for="net-name">Ваше имя</label>
+        <input class="text" id="net-name" value="${esc(this.name)}" maxlength="20" ${busy ? 'disabled' : ''}/>
+        <span class="small muted">Существо (уровень 20)</span>
+        <div class="row" style="gap:6px">${starters}</div>
+        ${body}
+        ${this.status ? `<div class="small">${this.status}</div>` : ''}
       </div>
-      <button class="btn secondary" data-act="back">Назад</button>`,
+      <button class="btn secondary" data-act="back">В главное меню</button>`,
       {
-        sp: (el) => { this.species = el.dataset.id!; this.readInputs(); this.show(); },
-        conn: () => { this.readInputs(); this.connect(); },
-        ready: () => this.transport?.send({ t: 'ready' }),
-        bot: () => this.transport?.send({ t: 'ready', vsBot: true }),
-        disc: () => { this.transport?.close(); },
-        back: () => { this.transport?.close(); this.app.showTitle(); },
+        sp: (el) => { this.readInputs(); this.species = el.dataset.id!; this.show(); },
+        host: () => { this.readInputs(); void this.startHost(); },
+        join: () => { this.readInputs(); void this.startJoin(); },
+        server: () => { this.readInputs(); this.startServer(); },
+        ready: () => { this.ready = true; this.transport?.send({ t: 'ready' }); this.show(); },
+        bot: () => { this.ready = true; this.transport?.send({ t: 'ready', vsBot: true }); this.show(); },
+        copy: () => this.copyLink(),
+        disc: () => { this.disconnect('Вы вышли из комнаты.'); },
+        back: () => { this.disconnect(''); this.app.showTitle(); },
       });
+    const codeInput = document.getElementById('net-code') as HTMLInputElement | null;
+    codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { this.readInputs(); void this.startJoin(); } });
   }
 
   private readInputs() {
-    const u = document.getElementById('net-url') as HTMLInputElement | null;
     const n = document.getElementById('net-name') as HTMLInputElement | null;
-    if (u && !u.disabled) this.url = u.value.trim();
-    if (n && !n.disabled) this.name = n.value.trim() || 'Игрок';
+    const c = document.getElementById('net-code') as HTMLInputElement | null;
+    const u = document.getElementById('net-url') as HTMLInputElement | null;
+    if (n && !n.disabled) this.name = n.value.trim().slice(0, 20) || 'Игрок';
+    if (c && !c.disabled) this.code = normalizeCode(c.value);
+    if (u && !u.disabled) this.serverUrl = u.value.trim();
   }
 
-  private connect() {
-    this.status = 'Подключение…';
+  private copyLink() {
+    const link = this.inviteLink();
+    if (!link) return;
+    const input = document.getElementById('net-link') as HTMLInputElement | null;
+    navigator.clipboard?.writeText(link).then(
+      () => toast('Ссылка скопирована'),
+      () => { input?.select(); toast('Скопируйте ссылку вручную (Ctrl+C)'); },
+    ) ?? input?.select();
+  }
+
+  private async startHost() {
+    this.mode = 'connecting';
+    this.status = 'Создаём комнату…';
     this.show();
-    let t: Transport<ServerMsg, ClientMsg>;
     try {
-      t = new WebSocketTransport<ServerMsg, ClientMsg>(this.url);
-    } catch {
-      this.status = 'Неверный адрес';
+      this.host = await P2PHost.create(20);
+    } catch (e) {
+      this.mode = 'idle';
+      this.status = `<span class="red">${esc((e as Error).message)}</span>`;
       this.show();
       return;
     }
+    this.host.onGuestsChanged = () => { if (!this.battle) this.show(); };
+    this.mode = 'host';
+    this.status = '';
+    this.attach(this.host.local, () => this.host?.close());
+  }
+
+  private async startJoin() {
+    if (this.code.length < 4) {
+      this.status = '<span class="red">Введите код комнаты от друга.</span>';
+      this.show();
+      return;
+    }
+    this.mode = 'connecting';
+    this.status = `Подключаемся к комнате ${esc(this.code)}…`;
+    this.show();
+    try {
+      const { transport, close } = await joinP2P(this.code);
+      this.mode = 'guest';
+      this.status = '';
+      this.attach(transport, close);
+    } catch (e) {
+      this.mode = 'idle';
+      this.status = `<span class="red">${esc((e as Error).message)}</span>`;
+      this.show();
+    }
+  }
+
+  private startServer() {
+    let t: Transport<ServerMsg, ClientMsg>;
+    try {
+      t = new WebSocketTransport<ServerMsg, ClientMsg>(this.serverUrl);
+    } catch {
+      this.status = '<span class="red">Неверный адрес сервера.</span>';
+      this.show();
+      return;
+    }
+    this.mode = 'server';
+    this.status = 'Подключение к серверу…';
+    this.attach(t, () => t.close());
+  }
+
+  /** Common path for every connection type once a transport exists. */
+  private attach(t: Transport<ServerMsg, ClientMsg>, leave: () => void) {
     this.transport = t;
+    this.leave = leave;
+    this.ready = false;
     t.onMessage((m) => this.onMsg(m));
     t.onClose(() => {
-      if (this.battle && !this.battle.done) {
-        this.battle.stop();
-        this.battle = null;
-        toast('Соединение потеряно');
-      }
-      this.transport = null;
-      this.players = [];
-      this.status = 'Отключено';
-      if (!this.battle) this.show();
+      if (this.transport !== t) return;
+      this.battle?.stop();
+      const wasInBattle = !!this.battle;
+      this.battle = null;
+      this.reset();
+      this.status = '<span class="red">Соединение с другом потеряно.</span>';
+      if (wasInBattle) toast('Соединение потеряно');
+      this.show();
     });
-    t.send({ t: 'hello', v: PROTOCOL_VERSION, name: this.name, speciesId: this.species });
+    this.hello();
+  }
+
+  private hello() {
+    this.ready = false;
+    this.transport?.send({ t: 'hello', v: PROTOCOL_VERSION, name: this.name, speciesId: this.species });
+    this.show();
+  }
+
+  private reset() {
+    this.transport = null;
+    this.leave = null;
+    this.host = null;
+    this.mode = 'idle';
+    this.players = [];
+    this.ready = false;
+    this.slotId = '';
+  }
+
+  private disconnect(status: string) {
+    const leave = this.leave;
+    const t = this.transport;
+    this.reset();
+    this.status = status;
+    t?.send({ t: 'leave' });
+    leave?.();
+    this.show();
   }
 
   private onMsg(m: ServerMsg) {
     switch (m.t) {
       case 'welcome':
         this.slotId = m.slotId;
-        this.status = `В комнате ${m.room}`;
+        if (this.mode === 'server') this.status = `Комната ${esc(m.room)} на сервере.`;
         this.show();
         break;
       case 'lobby':
         this.players = m.players;
-        if (!this.battle) this.show();
+        this.ready = !!m.players.find((p) => p.slotId === this.slotId)?.ready;
+        this.show();
         break;
       case 'error':
-        this.status = m.message;
+        this.status = `<span class="red">${esc(m.message)}</span>`;
         toast(esc(m.message));
         this.show();
         break;
       case 'start': {
         this.app.ui.innerHTML = '';
-        const canvas = this.app.canvas;
-        this.battle = new NetBattle(canvas, this.app.hudEl, this.transport!, m.slotId, (winner, team) => {
+        this.battle = new NetBattle(this.app.canvas, this.app.hudEl, this.transport!, m.slotId, (winner, team) => {
           this.battle = null;
           const won = winner === team;
           this.app.renderScreen(`
             <h2 class="title" style="color:${won ? '#9dffb8' : '#ff8f9a'}">${won ? 'Победа!' : winner === null ? 'Ничья' : 'Поражение'}</h2>
-            <p class="sub">Сетевая дуэль завершена.</p>
-            <button class="btn" data-act="back">В лобби</button>`, { back: () => { this.transport?.close(); this.transport = null; this.status = 'Не подключено'; this.show(); } });
+            <p class="sub">Дуэль окончена.</p>
+            <div class="row center"><button class="btn" data-act="again">Реванш</button><button class="btn secondary" data-act="out">Выйти</button></div>`,
+            {
+              again: () => this.hello(),
+              out: () => this.disconnect(''),
+            });
         });
         this.battle.start();
         break;

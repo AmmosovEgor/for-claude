@@ -39,6 +39,7 @@ export class NetBattle {
   }
 
   private onMsg(m: ServerMsg) {
+    if (this.stopped) return;
     if (m.t === 'snap') {
       this.prev = this.cur;
       this.cur = { s: m.state, at: performance.now() };
@@ -108,7 +109,10 @@ export class NetBattle {
     return out;
   }
 
+  private stopped = false;
+
   stop() {
+    this.stopped = true;
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
     this.renderer.dispose();

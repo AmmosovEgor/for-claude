@@ -7,6 +7,7 @@
 import { CreatureBot } from '../ai/creatureBot';
 import { Rng } from '../core/rng';
 import { getSpecies, evolveForLevel } from '../data/species';
+import { getBiome } from '../data/biomes';
 import { defaultMoves } from '../run/run';
 import type { InputCommand, MatchConfig, SlotConfig } from '../sim/types';
 import { World } from '../sim/world';
@@ -144,9 +145,10 @@ export class Room {
       });
     }
     const biome = r.pick(['meadow', 'forest', 'volcano', 'coast', 'peaks', 'canyon', 'glacier', 'ruins', 'cliffs', 'swamp']);
+    const weather = r.weighted(Object.entries(getBiome(biome).weather), ([, w]) => w)[0];
     return {
-      seed: r.int(1, 2 ** 31), kind: 'pvp', title: 'Сетевая дуэль',
-      env: { biome, weather: 'w_clear', timeOfDay: 'day', season: 'summer', rules: [] },
+      seed: r.int(1, 2 ** 31), kind: 'pvp', title: 'Дуэль',
+      env: { biome, weather, timeOfDay: r.pick(['dawn', 'day', 'day', 'dusk', 'night'] as const), season: r.pick(['spring', 'summer', 'autumn', 'winter'] as const), rules: [] },
       slots,
     };
   }

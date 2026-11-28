@@ -51,6 +51,13 @@ export class App {
   attract: BattleScene | null = null;
 
   start(restored: RunState | null = null) {
+    // Invite link: #join-CODE opens the friend lobby with the code filled in.
+    const invite = /^#join-([A-Za-z0-9]{4,8})$/.exec(location.hash);
+    if (invite && __NET_ENABLED__) {
+      history.replaceState(null, '', location.pathname + location.search);
+      new NetLobby(this, invite[1]).show();
+      return;
+    }
     if (restored && restored.status === 'active') {
       this.run = restored;
       this.showMap();
@@ -128,7 +135,7 @@ export class App {
       <div class="menu panel">
         ${saved ? `<button class="btn green" data-act="continue">▶ Продолжить забег<br><span class="tiny">${esc(saved.creature.nickname)}, ур. ${saved.creature.level} · арена ${Math.min(saved.arenaIndex + 1, 7)}</span></button>` : ''}
         <button class="btn" data-act="new">✦ Новый забег</button>
-        ${__NET_ENABLED__ ? '<button class="btn secondary" data-act="net">🌐 Сетевая дуэль (эксперимент)</button>' : ''}
+        ${__NET_ENABLED__ ? '<button class="btn secondary" data-act="net">🌐 Игра с другом</button>' : ''}
         <button class="btn secondary" data-act="help">❔ Как играть</button>
         <button class="btn secondary" data-act="settings">⚙️ Настройки</button>
         <button class="btn secondary" data-act="dex">📖 Бестиарий</button>
@@ -143,7 +150,7 @@ export class App {
         help: () => this.showHelp(() => this.showTitle()),
         settings: () => this.showSettings(() => this.showTitle()),
         dex: () => this.showDex(),
-        net: () => { this.stopAttract(); new NetLobby(this).show(); },
+        ...(__NET_ENABLED__ ? { net: () => { this.stopAttract(); new NetLobby(this).show(); } } : {}),
       },
       'screen titlescreen',
     );

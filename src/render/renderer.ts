@@ -41,6 +41,8 @@ export class Renderer {
   private ch = 0;
   private dpr = 1;
   localSlot: string | null = null;
+  /** Team of the local player (allies vs enemies colours); updated every frame. */
+  private myTeam = 0;
 
   constructor(public canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -167,6 +169,7 @@ export class Renderer {
     this.t += dt;
     this.particles.update(dt);
     const a = s.arena;
+    this.myTeam = s.slots.find((x) => x.id === this.localSlot)?.team ?? 0;
     const key = `${a.biome}:${a.decoSeed}`;
     if (this.groundFor !== key) {
       this.ground = this.buildGround(s);
@@ -335,7 +338,7 @@ export class Renderer {
       const col = ELEMENTS[z.element].color;
       if (z.kind === 'telegraph') {
         const prog = 1 - z.time / z.total;
-        const envCol = z.team < 0 ? '#ff3b3b' : z.team === 0 ? '#5cf28a' : col;
+        const envCol = z.team < 0 ? '#ff3b3b' : z.team === this.myTeam ? '#5cf28a' : col;
         ctx.fillStyle = hexA(envCol, 0.12 + prog * 0.18);
         ctx.beginPath();
         ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
@@ -584,7 +587,7 @@ export class Renderer {
 
     // Team ring
     if (c.alive) {
-      ctx.strokeStyle = isMe ? 'rgba(120,255,160,0.9)' : c.team === 0 ? 'rgba(120,220,255,0.7)' : c.boss ? 'rgba(255,200,60,0.9)' : 'rgba(255,90,90,0.7)';
+      ctx.strokeStyle = isMe ? 'rgba(120,255,160,0.9)' : c.team === this.myTeam ? 'rgba(120,220,255,0.7)' : c.boss ? 'rgba(255,200,60,0.9)' : 'rgba(255,90,90,0.7)';
       ctx.lineWidth = isMe ? 3 : 2;
       ctx.beginPath();
       ctx.ellipse(c.x, c.y + c.radius * 0.85, c.radius * 1.15, c.radius * 0.45, 0, 0, Math.PI * 2);
@@ -676,7 +679,7 @@ export class Renderer {
     ctx.fillStyle = 'rgba(15,12,25,0.85)';
     roundRectPath(ctx, c.x - w / 2 - 2, by - 2, w + 4, 9, 4);
     ctx.fill();
-    ctx.fillStyle = isMe ? '#5cf28a' : c.team === 0 ? '#5cc8f2' : frac > 0.5 ? '#ff5a5a' : frac > 0.25 ? '#ff9a3d' : '#ff3030';
+    ctx.fillStyle = isMe ? '#5cf28a' : c.team === this.myTeam ? '#5cc8f2' : frac > 0.5 ? '#ff5a5a' : frac > 0.25 ? '#ff9a3d' : '#ff3030';
     roundRectPath(ctx, c.x - w / 2, by, w * frac, 5, 2.5);
     ctx.fill();
     if (c.shield > 0) {
@@ -757,7 +760,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(15,12,25,0.85)';
-    ctx.fillStyle = me ? '#9dffb8' : team === 0 ? '#a8e4ff' : '#ffb0b0';
+    ctx.fillStyle = me ? '#9dffb8' : team === this.myTeam ? '#a8e4ff' : '#ffb0b0';
     ctx.strokeText(name, x, y + 42);
     ctx.fillText(name, x, y + 42);
     if (shout) {

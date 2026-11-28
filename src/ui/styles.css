@@ -230,3 +230,8 @@ input.text { background: rgba(0,0,0,.3); border: 1px solid var(--line); color: v
 .setline input[type=range] { width: 100%; accent-color: var(--accent); }
 .tnum { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
 @media (max-width: 520px) { .bindrow { grid-template-columns: 1fr 1fr; } .bindname { grid-column: 1 / -1; } .setline { grid-template-columns: 1fr auto; } .setline input[type=range] { grid-column: 1 / -1; grid-row: 2; } }
+
+/* friend lobby */
+.roomcode { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px; border-radius: 14px; background: rgba(0,0,0,.25); }
+.roomcode b { font-family: 'Rubik', sans-serif; font-size: 40px; letter-spacing: 8px; color: var(--accent); font-variant-numeric: tabular-nums; }
+details summary { cursor: pointer; }
