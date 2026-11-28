@@ -8,6 +8,9 @@ import { WebSocketTransport, type Transport } from './transport';
 
 type Mode = 'idle' | 'connecting' | 'host' | 'guest' | 'server';
 
+/** Set by the double-click LAN program (server/lan-app.ts) when it serves the page. */
+const LAN = (globalThis as unknown as { __LAN__?: { addresses: string[] } }).__LAN__ ?? null;
+
 /** "Play with a friend": create a room (you host it in your tab) or join by code. */
 export class NetLobby {
   private transport: Transport<ServerMsg, ClientMsg> | null = null;
@@ -43,7 +46,13 @@ export class NetLobby {
     const players = this.players.map((p) => `<div class="bslot ${p.slotId === this.slotId ? 'me' : ''}"><span>${esc(p.name)} · ${esc(getSpecies(p.speciesId).name)}</span><span>${p.ready ? '✅ готов' : '⏳'}</span></div>`).join('');
     const link = this.inviteLink();
     let body = '';
-    if (this.mode === 'idle' || this.mode === 'connecting') {
+    if (LAN && (this.mode === 'idle' || this.mode === 'connecting')) {
+      const addrs = LAN.addresses;
+      body = `
+        ${addrs.length ? `<div class="small muted">Другу (в той же сети) открыть в браузере:</div>
+          ${addrs.map((a, i) => `<div class="row" style="flex-wrap:nowrap"><input class="text" readonly id="lan-addr-${i}" value="${esc(a)}" style="min-width:0"/><button class="btn secondary small" data-act="copyaddr" data-i="${i}">Скопировать</button></div>`).join('')}` : ''}
+        <div class="row"><button class="btn" data-act="lanconnect" ${busy ? 'disabled' : ''}>Подключиться</button></div>`;
+    } else if (this.mode === 'idle' || this.mode === 'connecting') {
       body = `
         <div class="row">
           <button class="btn" data-act="host" ${busy ? 'disabled' : ''}>Создать комнату</button>
@@ -75,8 +84,10 @@ export class NetLobby {
         </div>`;
     }
     this.app.renderScreen(`
-      <h2 class="title">🌐 Игра с другом</h2>
-      <p class="sub">Дуэль один на один по сети, напрямую между браузерами. Без регистрации: один создаёт комнату, второй входит по коду.</p>
+      <h2 class="title">🌐 ${LAN ? 'Игра по локальной сети' : 'Игра с другом'}</h2>
+      <p class="sub">${LAN
+        ? 'Дуэль один на один. Оба игрока открывают адрес этой игры в браузере и нажимают «Подключиться». Интернет не нужен.'
+        : 'Дуэль один на один по сети, напрямую между браузерами. Без регистрации: один создаёт комнату, второй входит по коду.'}</p>
       <div class="panel col" style="width:min(580px,100%)">
         <label class="small muted" for="net-name">Ваше имя</label>
         <input class="text" id="net-name" value="${esc(this.name)}" maxlength="20" ${busy ? 'disabled' : ''}/>
@@ -94,6 +105,8 @@ export class NetLobby {
         ready: () => { this.ready = true; this.transport?.send({ t: 'ready' }); this.show(); },
         bot: () => { this.ready = true; this.transport?.send({ t: 'ready', vsBot: true }); this.show(); },
         copy: () => this.copyLink(),
+        copyaddr: (el) => this.copyText(LAN?.addresses[Number(el.dataset.i)] ?? '', `lan-addr-${el.dataset.i}`),
+        lanconnect: () => { this.readInputs(); this.serverUrl = `ws://${location.host}`; this.startServer(); },
         disc: () => { this.disconnect('Вы вышли из комнаты.'); },
         back: () => { this.disconnect(''); this.app.showTitle(); },
       });
@@ -112,12 +125,15 @@ export class NetLobby {
 
   private copyLink() {
     const link = this.inviteLink();
-    if (!link) return;
-    const input = document.getElementById('net-link') as HTMLInputElement | null;
-    navigator.clipboard?.writeText(link).then(
-      () => toast('Ссылка скопирована'),
-      () => { input?.select(); toast('Скопируйте ссылку вручную (Ctrl+C)'); },
-    ) ?? input?.select();
+    if (link) this.copyText(link, 'net-link');
+  }
+
+  private copyText(text: string, inputId: string) {
+    if (!text) return;
+    const input = document.getElementById(inputId) as HTMLInputElement | null;
+    const manual = () => { input?.select(); toast('Скопируйте вручную (Ctrl+C)'); };
+    if (!navigator.clipboard) { manual(); return; }
+    navigator.clipboard.writeText(text).then(() => toast('Скопировано'), manual);
   }
 
   private async startHost() {
@@ -226,7 +242,7 @@ export class NetLobby {
     switch (m.t) {
       case 'welcome':
         this.slotId = m.slotId;
-        if (this.mode === 'server') this.status = `Комната ${esc(m.room)} на сервере.`;
+        if (this.mode === 'server') this.status = LAN ? 'Подключено.' : `Комната ${esc(m.room)} на сервере.`;
         this.show();
         break;
       case 'lobby':
