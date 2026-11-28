@@ -46,7 +46,12 @@ export class App {
   battle: BattleScene | null = null;
   attract: BattleScene | null = null;
 
-  start() {
+  start(restored: RunState | null = null) {
+    if (restored && restored.status === 'active') {
+      this.run = restored;
+      this.showMap();
+      return;
+    }
     this.showTitle();
   }
 
@@ -109,6 +114,7 @@ export class App {
     if (!this.attract) this.startAttract();
     const saved = loadRun();
     const meta = loadMeta();
+    const touchOnly = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
     this.render(`
       <div style="height:6vh"></div>
       <h1 class="title">Узы Стихий</h1>
@@ -118,10 +124,11 @@ export class App {
       <div class="menu panel">
         ${saved ? `<button class="btn green" data-act="continue">▶ Продолжить забег<br><span class="tiny">${esc(saved.creature.nickname)}, ур. ${saved.creature.level} · арена ${Math.min(saved.arenaIndex + 1, 7)}</span></button>` : ''}
         <button class="btn" data-act="new">✦ Новый забег</button>
-        <button class="btn secondary" data-act="net">🌐 Сетевая дуэль (эксперимент)</button>
+        ${__NET_ENABLED__ ? '<button class="btn secondary" data-act="net">🌐 Сетевая дуэль (эксперимент)</button>' : ''}
         <button class="btn secondary" data-act="help">❔ Как играть</button>
         <button class="btn secondary" data-act="dex">📖 Бестиарий</button>
       </div>
+      ${touchOnly ? '<p class="sub small" style="color:#ffcf6b">Играть нужно на компьютере: управление клавиатурой и мышью.</p>' : ''}
       <div class="row center small muted">
         <span class="chip">Забегов: ${meta.runs}</span><span class="chip">Побед в Лиге: ${meta.wins}</span><span class="chip">Лучший результат: ${meta.bestArena >= 7 ? 'Чемпион' : `${meta.bestArena} арен`}</span><span class="chip">Эмблем: ${meta.badges.length}</span>
       </div>`,

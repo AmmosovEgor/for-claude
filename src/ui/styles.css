@@ -1,4 +1,6 @@
 :root {
+  /* Single dark look by design: the game is a night-arena world in both host themes. */
+  color-scheme: dark;
   --bg: #15121f;
   --bg2: #1e1a2e;
   --panel: rgba(34, 29, 52, 0.94);

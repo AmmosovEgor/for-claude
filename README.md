@@ -13,6 +13,7 @@
 npm install
 npm run dev          # http://localhost:5173
 npm run build        # проверка типов и продакшн-сборка в dist/
+npm run build:single # вся игра одним HTML-файлом: dist-single/uzy-stihiy.html (можно отправить другу)
 npm test             # vitest: детерминизм, снапшоты, данные, забег, сеть
 npm run server       # экспериментальный мультиплеер-сервер ws://localhost:8787
 npm run sim:headless -- 50 15   # бот против бота без браузера (баланс)
