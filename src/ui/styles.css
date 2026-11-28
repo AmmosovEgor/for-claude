@@ -213,3 +213,20 @@ h3 { margin: 0 0 8px; font-family: 'Rubik', sans-serif; font-weight: 700; }
 .help ul { margin: 6px 0; padding-left: 20px; }
 .typegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; font-size: 13px; }
 input.text { background: rgba(0,0,0,.3); border: 1px solid var(--line); color: var(--text); padding: 10px 12px; border-radius: 10px; font: inherit; font-weight: 700; width: 100%; }
+
+/* settings */
+.settings { width: min(640px, 100%); }
+.bindings { display: flex; flex-direction: column; gap: 6px; }
+.setgroup { margin-top: 8px; font-size: 12px; font-weight: 900; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
+.bindrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 150px) minmax(0, 150px); gap: 8px; align-items: center; }
+.bindname { font-weight: 800; min-width: 0; }
+.bindbtn { appearance: none; border: 1px solid var(--line); background: rgba(255,255,255,.07); color: var(--text); font: inherit; font-weight: 800; font-size: 14px;
+  padding: 8px 10px; border-radius: 10px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bindbtn:hover { border-color: rgba(255,207,77,.6); }
+.bindbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bindbtn.empty { color: var(--muted); }
+.bindbtn.capturing { border-color: var(--accent); color: var(--accent); animation: pulse 1.2s infinite; }
+.setline { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.setline input[type=range] { width: 100%; accent-color: var(--accent); }
+.tnum { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+@media (max-width: 520px) { .bindrow { grid-template-columns: 1fr 1fr; } .bindname { grid-column: 1 / -1; } .setline { grid-template-columns: 1fr auto; } .setline input[type=range] { grid-column: 1 / -1; grid-row: 2; } }

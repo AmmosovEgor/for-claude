@@ -6,8 +6,8 @@ import { TOD_LABEL, SEASON_LABEL } from '../run/types';
 import type { WorldState } from '../sim/types';
 import { INTRO_TIME, isActive } from '../sim/world';
 import { esc, modTip } from './dom';
+import { bindingText, slotKey } from '../game/settings';
 
-const KEYS = ['ЛКМ', 'Q·ПКМ', 'E', 'R'];
 
 /** DOM heads-up display for battles. Rebuilt per battle, updated per frame. */
 export class Hud {
@@ -47,8 +47,8 @@ export class Hud {
         <div class="bar hpbig"><i data-k="php"></i><span class="sh" data-k="psh"></span><span class="hptext" data-k="phpt"></span></div>
         <div class="statuses" data-k="pst"></div>
       </div>
-      <div class="bc">${[0, 1, 2, 3].map((i) => `<div class="skill ${i === 3 ? 'ult' : ''}" data-k="s${i}"><span class="k">${KEYS[i]}</span><span data-k="si${i}"></span><span class="cd" data-k="sc${i}"></span><span class="cdn" data-k="sn${i}"></span><span class="nm" data-k="sm${i}"></span></div>`).join('')}
-        <div class="skill" data-k="dash" style="width:52px;height:52px"><span class="k">␣</span>💨<span class="cd" data-k="dc"></span></div></div>
+      <div class="bc">${[0, 1, 2, 3].map((i) => `<div class="skill ${i === 3 ? 'ult' : ''}" data-k="s${i}"><span class="k">${esc(slotKey(i))}</span><span data-k="si${i}"></span><span class="cd" data-k="sc${i}"></span><span class="cdn" data-k="sn${i}"></span><span class="nm" data-k="sm${i}"></span></div>`).join('')}
+        <div class="skill" data-k="dash" style="width:52px;height:52px"><span class="k">${esc(bindingText('dash', true).split(' / ')[0])}</span>💨<span class="cd" data-k="dc"></span></div></div>
       <div class="br hudbox">
         <div class="hudname"><b data-k="tname"></b><span class="muted small">тренер</span></div>
         <div class="small" data-k="tbag"></div>
@@ -60,6 +60,12 @@ export class Hud {
     this.els.pause.addEventListener('click', () => this.onPause?.());
     this.els.mute.addEventListener('click', () => this.onMute?.());
     this.built = true;
+  }
+
+  /** Rebuild on next update (e.g. after key bindings changed during pause). */
+  invalidate() {
+    this.built = false;
+    this.lastKey = {};
   }
 
   setMuted(m: boolean) {

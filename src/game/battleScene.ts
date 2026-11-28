@@ -4,6 +4,7 @@ import type { MatchConfig, SimEvent } from '../sim/types';
 import { DT, World } from '../sim/world';
 import { Hud } from '../ui/hud';
 import { audio } from './audio';
+import { updateSettings } from './settings';
 import type { Controller } from './controller';
 import { InputManager, LocalController } from './input';
 
@@ -45,7 +46,7 @@ export class BattleScene {
     this.hud = new Hud(hudRoot, localSlot, title);
     this.hud.onPause = () => this.togglePause();
     this.hud.onMute = () => {
-      audio.setMuted(!audio.muted);
+      updateSettings({ muted: !audio.muted });
       this.hud.setMuted(audio.muted);
     };
     const toWorld = (x: number, y: number) => this.renderer.screenToWorld(x, y);

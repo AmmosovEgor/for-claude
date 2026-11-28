@@ -6,8 +6,8 @@ import { renderPortrait } from '../render/creatureArt';
 import { runStat } from '../run/run';
 import type { RunState } from '../run/types';
 import { elChip, esc, modIcon, moveTip, pct } from './dom';
+import { slotKey } from '../game/settings';
 
-export const SLOT_KEYS = ['ЛКМ', 'Q', 'E', 'R'];
 
 export function portraitInto(host: HTMLElement | null, speciesId: string, size: number, silhouette = false) {
   if (!host) return;
@@ -50,7 +50,7 @@ export function creaturePanel(run: RunState): string {
       <div class="bar hp"><i style="width:${pct(c.hpFrac)}"></i></div>
       <div class="small">⭐ Опыт: ${c.xp} / ${xpToNext(c.level)}</div>
       <div class="bar xp"><i style="width:${pct(c.xp / xpToNext(c.level))}"></i></div>
-      <div class="movelist">${c.moves.map((m, i) => moveRow(m, SLOT_KEYS[i])).join('')}</div>
+      <div class="movelist">${c.moves.map((m, i) => moveRow(m, slotKey(i))).join('')}</div>
       <div class="small muted">Предметы</div>
       <div class="modicons">${c.items.map((i) => modIcon(i)).join('') || '<span class="tiny muted">пока нет</span>'}</div>
       <div class="small muted">Черты</div>

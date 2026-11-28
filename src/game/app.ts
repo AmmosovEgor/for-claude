@@ -20,7 +20,8 @@ import { applyBattleResult } from '../run/rewards';
 import { ARENA_COUNT, SEASON_LABEL, TOD_LABEL, type MapNode, type RunState } from '../run/types';
 import type { MatchConfig } from '../sim/types';
 import { bind, elChip, esc, hideTip, modIcon, modTip, moveTip, pct, toast } from '../ui/dom';
-import { creaturePanel, hydratePortraits, modCard, moveRow, SLOT_KEYS, statBars, trainerPanel } from '../ui/widgets';
+import { creaturePanel, hydratePortraits, modCard, moveRow, statBars, trainerPanel } from '../ui/widgets';
+import { ACTIONS, bindingText, getSettings, keyLabel, resetBindings, setBinding, slotKey, updateSettings, type Action } from './settings';
 import { audio } from './audio';
 import { BattleScene, type BattleOutcome } from './battleScene';
 import { NetLobby } from '../net/lobby';
@@ -37,6 +38,9 @@ const NODE_DESC: Record<string, string> = {
   rival: 'Соперник Рэн. Сложно, но щедрая награда.',
   arena: 'Турнир арены: полуфинал и бой с Мастером.',
 };
+
+/** Current binding of an action as keyboard-key chips. */
+const kbd = (a: Action) => bindingText(a).split(' / ').map((k) => `<span class="kbd">${esc(k)}</span>`).join(' / ');
 
 export class App {
   ui = document.getElementById('ui')!;
@@ -126,6 +130,7 @@ export class App {
         <button class="btn" data-act="new">✦ Новый забег</button>
         ${__NET_ENABLED__ ? '<button class="btn secondary" data-act="net">🌐 Сетевая дуэль (эксперимент)</button>' : ''}
         <button class="btn secondary" data-act="help">❔ Как играть</button>
+        <button class="btn secondary" data-act="settings">⚙️ Настройки</button>
         <button class="btn secondary" data-act="dex">📖 Бестиарий</button>
       </div>
       ${touchOnly ? '<p class="sub small" style="color:#ffcf6b">Играть нужно на компьютере: управление клавиатурой и мышью.</p>' : ''}
@@ -136,6 +141,7 @@ export class App {
         continue: () => { this.run = saved; this.stopAttract(); this.showMap(); },
         new: () => this.showNewRun(),
         help: () => this.showHelp(() => this.showTitle()),
+        settings: () => this.showSettings(() => this.showTitle()),
         dex: () => this.showDex(),
         net: () => { this.stopAttract(); new NetLobby(this).show(); },
       },
@@ -150,11 +156,13 @@ export class App {
       <div class="panel help">
         <h3>Управление</h3>
         <ul>
-          <li><span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> — движение, мышь — прицел</li>
-          <li><span class="kbd">ЛКМ</span> — базовая атака (можно держать)</li>
-          <li><span class="kbd">Q</span> / <span class="kbd">ПКМ</span>, <span class="kbd">E</span> — умения, <span class="kbd">R</span> — ультимейт</li>
-          <li><span class="kbd">Пробел</span> / <span class="kbd">Shift</span> — рывок с неуязвимостью</li>
-          <li><span class="kbd">Esc</span> — пауза</li>
+          <li>${kbd('up')} ${kbd('left')} ${kbd('down')} ${kbd('right')} — движение, мышь — прицел</li>
+          <li>${kbd('basic')} — базовая атака (можно держать)</li>
+          <li>${kbd('skill1')}, ${kbd('skill2')} — умения, ${kbd('ult')} — ультимейт</li>
+          <li>${kbd('dash')} — рывок с неуязвимостью</li>
+          <li><span class="kbd">Esc</span>${getSettings().bindings.pause.some(Boolean) ? ` / ${kbd('pause')}` : ''} — пауза</li>
+        </ul>
+        <p class="small muted">Клавиши можно поменять в настройках.</p>
         </ul>
         <h3>Ты — существо, а не тренер</h3>
         <p>Тренер — бот со своим характером. В бою он сам даёт зелья, подбадривает и кричит «Уворачивайся!».
@@ -170,6 +178,125 @@ export class App {
         <p class="small muted">Реакции: Искра по промокшему ×1.4 · Огонь по замороженному ×1.5 · Лёд по промокшему — мгновенный озноб · 4 стака озноба — заморозка.</p>
       </div>
       <button class="btn" data-act="back">Назад</button>`, { back }, 'screen dim');
+  }
+
+  // ==================================================================
+  // Settings
+  // ==================================================================
+  showSettings(back: () => void, capturing: { action: Action; slot: 0 | 1 } | null = null) {
+    const st = getSettings();
+    const groups = [...new Set(ACTIONS.map((a) => a.group))];
+    const rows = groups.map((g) => `
+      <div class="setgroup">${esc(g)}</div>
+      ${ACTIONS.filter((a) => a.group === g).map((a) => `
+        <div class="bindrow">
+          <span class="bindname">${esc(a.label)}</span>
+          ${([0, 1] as const).map((i) => {
+            const code = st.bindings[a.id][i];
+            const active = capturing && capturing.action === a.id && capturing.slot === i;
+            return `<button class="bindbtn ${active ? 'capturing' : ''} ${code ? '' : 'empty'}" data-act="bind" data-a="${a.id}" data-i="${i}">${active ? 'Нажмите клавишу…' : esc(keyLabel(code))}</button>`;
+          }).join('')}
+        </div>`).join('')}`).join('');
+    const vol = Math.round(st.volume * 100);
+    this.render(`
+      <h2 class="title">⚙️ Настройки</h2>
+      <div class="panel col settings">
+        <h3>Управление</h3>
+        <p class="small muted" style="margin:0">${capturing
+          ? '<b class="gold">Нажмите клавишу или кнопку мыши.</b> Esc — отмена, Backspace — очистить.'
+          : 'Нажмите на клавишу, чтобы переназначить её. У каждого действия два варианта. Esc всегда ставит игру на паузу.'}</p>
+        <div class="bindings">${rows}</div>
+        <div class="row"><button class="btn secondary small" data-act="reset">Вернуть клавиши по умолчанию</button></div>
+        <h3>Звук и экран</h3>
+        <div class="setline">
+          <label for="set-volume">Громкость</label>
+          <input id="set-volume" type="range" min="0" max="100" step="5" value="${vol}" />
+          <span id="set-volume-val" class="tnum">${vol}%</span>
+        </div>
+        <div class="setline">
+          <span>Звук</span>
+          <button class="btn small ${st.muted ? 'secondary' : 'green'}" data-act="mute">${st.muted ? 'Выключен' : 'Включён'}</button>
+        </div>
+        <div class="setline">
+          <span>Тряска экрана</span>
+          <button class="btn small ${st.shake ? 'green' : 'secondary'}" data-act="shake">${st.shake ? 'Включена' : 'Выключена'}</button>
+        </div>
+      </div>
+      <button class="btn" data-act="back">Готово</button>`,
+      {
+        bind: (el) => this.showSettings(back, { action: el.dataset.a as Action, slot: Number(el.dataset.i) as 0 | 1 }),
+        reset: () => { resetBindings(); toast('Клавиши сброшены'); this.showSettings(back); },
+        mute: () => { updateSettings({ muted: !st.muted }); this.showSettings(back); },
+        shake: () => { updateSettings({ shake: !st.shake }); this.showSettings(back); },
+        back: () => { this.stopCapture?.(); back(); },
+      }, 'screen dim');
+    const slider = document.getElementById('set-volume') as HTMLInputElement | null;
+    slider?.addEventListener('input', () => {
+      updateSettings({ volume: Number(slider.value) / 100 });
+      const v = document.getElementById('set-volume-val');
+      if (v) v.textContent = `${slider.value}%`;
+    });
+    slider?.addEventListener('change', () => audio.play('coin'));
+    this.stopCapture?.();
+    this.stopCapture = null;
+    if (capturing) this.captureKey(capturing, back);
+  }
+
+  private stopCapture: (() => void) | null = null;
+
+  /** Wait for the next key or mouse button and bind it. */
+  private captureKey(target: { action: Action; slot: 0 | 1 }, back: () => void) {
+    const block = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const listen = (on: boolean) => {
+      const f = on ? window.addEventListener.bind(window) : window.removeEventListener.bind(window);
+      f('keydown', onKey as EventListener, true);
+      f('mousedown', onMouse as EventListener, true);
+      f('contextmenu', block, true);
+      f('click', block, true);
+      f('auxclick', block, true);
+    };
+    const done = (code: string | null, byMouse = false) => {
+      listen(false);
+      this.stopCapture = null;
+      if (byMouse) {
+        // The button is still held: swallow the click/context menu that follow its release,
+        // so it does not land on the re-rendered screen.
+        const swallow = (e: Event) => { block(e); };
+        window.addEventListener('click', swallow, true);
+        window.addEventListener('auxclick', swallow, true);
+        window.addEventListener('contextmenu', swallow, true);
+        const release = () => {
+          window.removeEventListener('mouseup', release, true);
+          setTimeout(() => {
+            window.removeEventListener('click', swallow, true);
+            window.removeEventListener('auxclick', swallow, true);
+            window.removeEventListener('contextmenu', swallow, true);
+          }, 50);
+        };
+        window.addEventListener('mouseup', release, true);
+      }
+      if (code !== null) {
+        const stolen = setBinding(target.action, target.slot, code);
+        if (stolen && code) {
+          const from = ACTIONS.find((a) => a.id === stolen)!.label;
+          toast(`«${esc(keyLabel(code))}» снята с действия «${esc(from)}»`);
+        }
+      }
+      this.showSettings(back);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      block(e);
+      if (e.code === 'Escape') done(null);
+      else if (e.code === 'Backspace' || e.code === 'Delete') done('');
+      else done(e.code);
+    };
+    const onMouse = (e: MouseEvent) => {
+      block(e);
+      done(`Mouse${e.button}`, true);
+    };
+    // Start listening only after the click that opened the capture has finished.
+    const t = setTimeout(() => listen(true), 0);
+    this.stopCapture = () => { clearTimeout(t); listen(false); this.stopCapture = null; };
   }
 
   showDex() {
@@ -201,7 +328,7 @@ export class App {
         <div class="row center" style="gap:4px">${s.elements.map(elChip).join('')}</div>
         <div class="desc">${esc(s.desc)}</div>
         ${statBars(s)}
-        <div class="movelist">${moveRow(s.basic, 'ЛКМ')}${moveRow(s.startMoves[0], 'Q')}</div>
+        <div class="movelist">${moveRow(s.basic, slotKey(0))}${moveRow(s.startMoves[0], slotKey(1))}</div>
         <div class="tiny muted center">Эволюция: ${esc(getSpecies(s.evolvesTo!).name)} → ${esc(getSpecies(getSpecies(s.evolvesTo!).evolvesTo!).name)}</div>
       </div>`).join('');
     this.render(`
@@ -291,7 +418,7 @@ export class App {
       <div class="topbar">
         <div class="row"><span class="chip">📅 День ${run.day}</span><span class="chip">${getMod(`season_${season}`).icon} ${SEASON_LABEL[season]}</span><span class="chip">📍 ${esc(getBiome(leg.biome).name)}</span><span class="chip gold">🪙 ${run.trainer.money}</span></div>
         <div class="badges">${badges}</div>
-        <div class="row"><button class="btn secondary small" data-act="help">❔</button><button class="btn secondary small" data-act="menu">☰ Меню</button></div>
+        <div class="row"><button class="btn secondary small" data-act="help" title="Как играть">❔</button><button class="btn secondary small" data-act="settings" title="Настройки">⚙️</button><button class="btn secondary small" data-act="menu">☰ Меню</button></div>
       </div>
       <div class="mapwrap">
         <div>${creaturePanel(run)}</div>
@@ -306,6 +433,7 @@ export class App {
         node: (el) => this.enterNode(leg.nodes.find((n) => n.id === el.dataset.id)!),
         menu: () => { this.save(); this.showTitle(); },
         help: () => this.showHelp(() => this.showMap()),
+        settings: () => this.showSettings(() => this.showMap()),
       });
   }
 
@@ -400,14 +528,16 @@ export class App {
       <h2 class="title">Пауза</h2>
       <div class="menu panel">
         <button class="btn" data-act="resume">Продолжить</button>
-        <button class="btn secondary" data-act="help">Управление</button>
+        <button class="btn secondary" data-act="settings">⚙️ Настройки</button>
+        <button class="btn secondary" data-act="help">❔ Как играть</button>
         <button class="btn secondary" data-act="mute">${audio.muted ? '🔇 Включить звук' : '🔊 Выключить звук'}</button>
         <button class="btn red" data-act="quit">Сдаться</button>
       </div>`,
       {
         resume: () => { this.ui.innerHTML = ''; this.battle?.setPaused(false); },
         help: () => this.showHelp(() => this.showPause()),
-        mute: () => { audio.setMuted(!audio.muted); this.battle?.hud.setMuted(audio.muted); this.showPause(); },
+        settings: () => this.showSettings(() => { this.battle?.hud.invalidate(); this.showPause(); }),
+        mute: () => { updateSettings({ muted: !audio.muted }); this.battle?.hud.setMuted(audio.muted); this.showPause(); },
         quit: () => {
           const b = this.battle;
           if (!b) return;
@@ -545,7 +675,7 @@ export class App {
       <h2 class="title">Заменить приём?</h2>
       <p class="sub">Новый приём: <b>${esc(getMove(moveId).name)}</b>. Какой забыть?</p>
       <div class="panel col" style="width:min(520px,100%)">
-        ${slots.map((s) => `<button class="btn secondary choice" data-act="slot" data-s="${s}">${moveRow(run.creature.moves[s], SLOT_KEYS[s])}</button>`).join('')}
+        ${slots.map((s) => `<button class="btn secondary choice" data-act="slot" data-s="${s}">${moveRow(run.creature.moves[s], slotKey(s))}</button>`).join('')}
         <button class="btn red small" data-act="skip">Не учить</button>
       </div>`,
       { slot: (el) => cb(Number(el.dataset.s)), skip: () => cb(-1) }, 'screen dim');

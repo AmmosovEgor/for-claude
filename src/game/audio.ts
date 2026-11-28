@@ -13,7 +13,7 @@ class AudioEngine {
     try {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.volume;
+      this.master.gain.value = this.muted ? 0 : this.volume * 0.6;
       this.master.connect(this.ctx.destination);
     } catch {
       this.ctx = null;
@@ -23,7 +23,7 @@ class AudioEngine {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.master) this.master.gain.value = m ? 0 : this.volume;
+    if (this.master) this.master.gain.value = m ? 0 : this.volume * 0.6;
   }
 
   private tone(freq: number, dur: number, type: OscillatorType, vol: number, slide = 0, delay = 0) {
@@ -62,7 +62,7 @@ class AudioEngine {
   }
 
   play(s: Sfx) {
-    if (this.muted) return;
+    if (this.muted || this.volume <= 0) return;
     const ctx = this.ensure();
     if (!ctx) return;
     if (ctx.state === 'suspended') void ctx.resume();

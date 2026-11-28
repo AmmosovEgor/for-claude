@@ -1,4 +1,5 @@
 import { BTN, type InputCommand } from '../sim/types';
+import { getSettings, isBound, isPressed } from './settings';
 import type { Controller } from './controller';
 import type { World } from '../sim/world';
 
@@ -18,12 +19,13 @@ export class InputManager {
     };
     on(window, 'keydown', (e) => {
       const ke = e as KeyboardEvent;
-      if (ke.code === 'Escape' || ke.code === 'KeyP') {
-        this.onPause?.();
+      // Esc always pauses, whatever the bindings say.
+      if (ke.code === 'Escape' || getSettings().bindings.pause.includes(ke.code)) {
+        if (!ke.repeat) this.onPause?.();
         return;
       }
       this.keys.add(ke.code);
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(ke.code)) e.preventDefault();
+      if (isBound(ke.code) || ['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(ke.code)) e.preventDefault();
     });
     on(window, 'keyup', (e) => this.keys.delete((e as KeyboardEvent).code));
     on(window, 'blur', () => {
@@ -40,6 +42,8 @@ export class InputManager {
       this.mouseButtons |= 1 << me.button;
       e.preventDefault();
     });
+    // Side mouse buttons would otherwise navigate back/forward.
+    on(canvas, 'auxclick', (e) => e.preventDefault());
     on(window, 'mouseup', (e) => {
       this.mouseButtons &= ~(1 << (e as MouseEvent).button);
     });
@@ -55,19 +59,16 @@ export class InputManager {
 
   command(toWorld: (x: number, y: number) => { x: number; y: number }): InputCommand {
     const k = this.keys;
-    let mx = 0;
-    let my = 0;
-    if (k.has('KeyW') || k.has('ArrowUp')) my -= 1;
-    if (k.has('KeyS') || k.has('ArrowDown')) my += 1;
-    if (k.has('KeyA') || k.has('ArrowLeft')) mx -= 1;
-    if (k.has('KeyD') || k.has('ArrowRight')) mx += 1;
+    const m = this.mouseButtons;
+    const mx = (isPressed('right', k, m) ? 1 : 0) - (isPressed('left', k, m) ? 1 : 0);
+    const my = (isPressed('down', k, m) ? 1 : 0) - (isPressed('up', k, m) ? 1 : 0);
     const aim = toWorld(this.mouseX, this.mouseY);
     let buttons = 0;
-    if (this.mouseButtons & 1 || k.has('KeyJ')) buttons |= BTN.basic;
-    if (this.mouseButtons & 4 || k.has('KeyQ') || k.has('Digit1')) buttons |= BTN.skill1;
-    if (this.mouseButtons & 2 || k.has('KeyE') || k.has('Digit2')) buttons |= BTN.skill2;
-    if (k.has('KeyR') || k.has('KeyF') || k.has('Digit3')) buttons |= BTN.ult;
-    if (k.has('Space') || k.has('ShiftLeft') || k.has('ShiftRight')) buttons |= BTN.dash;
+    if (isPressed('basic', k, m)) buttons |= BTN.basic;
+    if (isPressed('skill1', k, m)) buttons |= BTN.skill1;
+    if (isPressed('skill2', k, m)) buttons |= BTN.skill2;
+    if (isPressed('ult', k, m)) buttons |= BTN.ult;
+    if (isPressed('dash', k, m)) buttons |= BTN.dash;
     return { mx, my, ax: aim.x, ay: aim.y, buttons };
   }
 }

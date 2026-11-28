@@ -9,6 +9,7 @@ import type { CreatureState, SimEvent, WorldState } from '../sim/types';
 import { isActive } from '../sim/world';
 import { drawCreature } from './creatureArt';
 import { Particles } from './particles';
+import { getSettings } from '../game/settings';
 
 const BORDER = 150;
 const VIEW_W = 1180;
@@ -193,8 +194,9 @@ export class Renderer {
     ctx.fillStyle = '#121018';
     ctx.fillRect(0, 0, this.cw, this.ch);
     ctx.save();
-    const sx = (Math.random() - 0.5) * this.shake;
-    const sy = (Math.random() - 0.5) * this.shake;
+    const shake = getSettings().shake ? this.shake : 0;
+    const sx = (Math.random() - 0.5) * shake;
+    const sy = (Math.random() - 0.5) * shake;
     ctx.translate(this.cw / 2 + sx, this.ch / 2 + sy);
     ctx.scale(scale, scale);
     ctx.translate(-this.cam.x, -this.cam.y);
